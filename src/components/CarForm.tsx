@@ -22,7 +22,7 @@ export default function CarForm({ open, onClose, car }: { open: boolean; onClose
   const groups = [...new Set(BRANDS.map((b) => b.group))];
 
   const save = () => run(async () => {
-    if (!model || !year) throw new Error(lang === 'ar' ? 'اختار الموديل والسنة' : 'Pick the model and year');
+    if (!model || !year) throw new Error('Pick the model and year');
     await store.saveCar({ id: car?.id, car_model_id: model, year, plate: plate.trim() || null, current_mileage: Number(mileage) || 0, nickname: nickname.trim() || null });
     onClose();
   });

@@ -3,8 +3,8 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import { DemoBar, LangToggle, PillLink, useAuth } from '../../components/shell';
 import { Screen, m } from '../../components/motion';
 import { Icon, Loading, Logo, Mono } from '../../components/ui';
-import { useI18n } from '../../lib/i18n';
-import { needsCenterReply } from '../../lib/logic';
+import { areaName, useI18n } from '../../lib/i18n';
+import { centerName, needsCenterReply } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 import type { Center } from '../../lib/types';
 import CenterProfile from './CenterProfile';
@@ -57,8 +57,8 @@ export default function CenterLayout() {
             <div className="side-center">
               <Mono name={c.name} className="avatar" />
               <div style={{ minWidth: 0 }}>
-                <div className="strong" style={{ color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lang === 'ar' && c.name_ar ? c.name_ar : c.name}</div>
-                <div className="tiny" style={{ color: '#B9B7D9' }}>{c.area}</div>
+                <div className="strong" style={{ color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{centerName(c, lang)}</div>
+                <div className="tiny" style={{ color: '#B9B7D9' }}>{areaName(c.area, t)}</div>
               </div>
             </div>
           </div>

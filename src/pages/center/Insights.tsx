@@ -1,15 +1,15 @@
 import { Loading } from '../../components/ui';
 import { CountUp, Rise, Stagger } from '../../components/motion';
 import { useI18n } from '../../lib/i18n';
-import { egp } from '../../lib/logic';
+import { egp, today } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 import { useCenter } from './CenterLayout';
 
 export function useCenterNumbers(centerId: string) {
   return useQuery(async () => {
     const bs = await store.centerBookings(centerId);
-    const month = new Date().toISOString().slice(0, 7);
-    const booked = bs.filter((b) => b.created_at.slice(0, 7) === month && !['cancelled', 'rejected', 'expired'].includes(b.status));
+    const month = today().slice(0, 7);
+    const booked = bs.filter((b) => today(new Date(b.created_at)).slice(0, 7) === month && !['cancelled', 'rejected', 'expired'].includes(b.status));
     const work = booked.reduce((s, b) => s + (b.final_price_egp ?? b.quoted_price_egp), 0);
     const completed = bs.filter((b) => b.status === 'completed');
     const noShows = bs.filter((b) => b.status === 'no_show').length;

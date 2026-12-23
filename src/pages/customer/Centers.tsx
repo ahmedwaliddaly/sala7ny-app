@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Empty, Icon, Loading, Mono } from '../../components/ui';
 import { Rise, Stagger, m, spring } from '../../components/motion';
-import { dayName, useI18n } from '../../lib/i18n';
-import { AREAS, BRANDS, carBrandId, carLabel, distanceKm, egp, priceFor } from '../../lib/logic';
+import { areaName, dayName, useI18n } from '../../lib/i18n';
+import { AREAS, BRANDS, carBrandId, carLabel, centerName, distanceKm, egp, priceFor } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 
 export default function Centers() {
@@ -62,7 +62,7 @@ export default function Centers() {
             <span className="sr-only">{t('centers.area')}</span>
             <select className="select" aria-label={t('centers.area')} style={{ width: 190, minHeight: 44, backgroundColor: '#fff' }} value={area} onChange={(e) => setArea(e.target.value)}>
               <option value="">{t('centers.any')}</option>
-              {AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+              {AREAS.map((a) => <option key={a} value={a}>{areaName(a, t)}</option>)}
             </select>
           </label>
           <button className="btn btn-glass btn-sm" style={{ minHeight: 44 }} onClick={locate}><Icon name="pin" size={18} />{ar ? 'الأقرب ليا' : 'Nearest to me'}</button>
@@ -77,7 +77,7 @@ export default function Centers() {
       {rows.length > 0 && (
         <Stagger className="center-grid" key={`${carId}-${area}-${rows.length}`}>
           {rows.map(({ c, from, count, dist }) => {
-            const name = ar && c.name_ar ? c.name_ar : c.name;
+            const name = centerName(c, lang);
             return (
               <Rise key={c.id} style={{ display: 'flex' }}>
                 <Link to={`/app/centers/${c.id}?car=${carId}`} className="center-card" style={{ flex: 1 }}>
@@ -93,7 +93,7 @@ export default function Centers() {
                         ? <span className="rating small"><Icon name="star" size={16} />{c.rating_avg.toFixed(1)} <span className="muted" style={{ fontWeight: 400 }}>({c.rating_count})</span></span>
                         : <span className="tiny muted">{t('centers.noReviews')}</span>}
                     </div>
-                    <span className="small muted row" style={{ '--gap': '6px', flexWrap: 'nowrap' } as React.CSSProperties}><Icon name="pin" size={15} style={{ flex: '0 0 auto' }} /><span>{c.area}{dist != null && ` — ${t('centers.km', { n: dist.toFixed(1) })}`}</span></span>
+                    <span className="small muted row" style={{ '--gap': '6px', flexWrap: 'nowrap' } as React.CSSProperties}><Icon name="pin" size={15} style={{ flex: '0 0 auto' }} /><span>{areaName(c.area, t)}{dist != null && ` — ${t('centers.km', { n: dist.toFixed(1) })}`}</span></span>
                     <span className="small muted row" style={{ '--gap': '6px', flexWrap: 'nowrap' } as React.CSSProperties}><Icon name="clock" size={15} style={{ flex: '0 0 auto' }} />
                       <span>{t('centers.open', { from: c.opens_at, to: c.closes_at })}{c.closed_days.length > 0 && `, ${t('centers.closed', { days: c.closed_days.map((d) => dayName(d, lang)).join(', ') })}`}</span>
                     </span>

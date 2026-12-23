@@ -1,6 +1,6 @@
 import { Empty, Icon, Loading } from '../../components/ui';
 import { fmtDay, useI18n } from '../../lib/i18n';
-import { egp, waLink } from '../../lib/logic';
+import { centerName, egp, waLink } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 import { useCenter } from './CenterLayout';
 
@@ -19,7 +19,7 @@ export default function Customers() {
             <thead><tr><th>{t('auth.name')}</th><th>{t('auth.phone')}</th><th>{t('c.visits')}</th><th>{t('c.spent')}</th><th>{t('c.last')}</th><th>{t('st.no_show')}</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => {
-                const wa = waLink(r.phone, lang === 'ar' ? `أهلًا ${r.full_name.split(' ')[0]}، معاك ${c.name}` : `Hi ${r.full_name.split(' ')[0]}, this is ${c.name}`);
+                const wa = waLink(r.phone, lang === 'ar' ? `أهلًا ${r.full_name.split(' ')[0]}، معاك ${centerName(c, 'ar')}` : `Hi ${r.full_name.split(' ')[0]}, this is ${c.name}`);
                 return (
                   <tr key={r.id}>
                     <td className="strong">{r.full_name}</td>

@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { Err, Field, Icon, Loading } from '../../components/ui';
 import { SuccessCheck, m, spring } from '../../components/motion';
 import { fmtDay, useI18n, winDescKey, winKey } from '../../lib/i18n';
-import { WINDOWS, addDays, carLabel, egp, hasOpenBooking, isClosed, priceFor, today, windowStillOpen } from '../../lib/logic';
+import { WINDOWS, addDays, carLabel, centerName, egp, hasOpenBooking, isClosed, priceFor, today, windowStillOpen } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Win } from '../../lib/types';
 
@@ -33,7 +33,7 @@ export default function Book() {
   const c = center.data;
   const pkg = pkgs.data?.find((p) => p.id === packageId);
   const car = cars.data?.find((x) => x.id === params.get('car'));
-  if (!c || !pkg || !car) return <div className="page"><p className="error">Booking details are missing. Start again from the center page.</p></div>;
+  if (!c || !pkg || !car) return <div className="page"><p className="error">{t('err.bookDetails')}</p></div>;
   const price = priceFor(pkg.prices, car.car_model_id);
 
   const ar = lang === 'ar';
@@ -43,7 +43,7 @@ export default function Book() {
         <div className="panel success">
           <SuccessCheck />
           <m.h1 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.25 }}>{t('book.sent')}</m.h1>
-          <m.p className="muted" style={{ maxWidth: '42ch' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}>{t('book.reply', { center: c.name, h: c.response_hours })}</m.p>
+          <m.p className="muted" style={{ maxWidth: '42ch' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}>{t('book.reply', { center: centerName(c, lang), h: c.response_hours })}</m.p>
           <m.div className="row" style={{ justifyContent: 'center', marginTop: 8 }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.45 }}>
             <Link className="btn btn-primary btn-ink" to={`/app/bookings/${doneId}`}>{t('nav.bookings')}</Link>
             <Link className="btn btn-line" to="/app">{t('nav.garage')}</Link>
@@ -54,7 +54,7 @@ export default function Book() {
   }
 
   const send = () => run(async () => {
-    if (!day || !win) throw new Error(ar ? 'اختار اليوم والوقت' : 'Pick a day and a time');
+    if (!day || !win) throw new Error('Pick a day and a time');
     const id = await store.createBooking({ car_id: car.id, center_id: c.id, package_id: pkg.id, day, win, notes });
     setDoneId(id);
   });
@@ -65,7 +65,7 @@ export default function Book() {
       <div className="band-in stack" style={{ '--gap': '10px', maxWidth: 820 } as React.CSSProperties}>
         <Link to={`/app/centers/${c.id}?car=${car.id}`} className="back" style={{ color: '#C9C7E8' }}><Icon name="back" size={18} />{t('back')}</Link>
         <h1>{t('book.title', { pkg: ar && pkg.name_ar ? pkg.name_ar : pkg.name })}</h1>
-        <p className="muted">{c.name} — {carLabel(car, lang)}</p>
+        <p className="muted">{centerName(c, lang)} — {carLabel(car, lang)}</p>
       </div>
     </div>
     <div className="page" style={{ maxWidth: 820 }}>

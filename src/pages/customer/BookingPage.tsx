@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { Err, Icon, Loading, Stars, Status } from '../../components/ui';
 import { m, spring } from '../../components/motion';
 import type { BookingStatus } from '../../lib/types';
-import { fmtDay, statusKey, useI18n, winKey } from '../../lib/i18n';
-import { carLabel, daysBetween, egp, mapsLink, minutesLeft, today, waLink } from '../../lib/logic';
+import { fmtDay, fmtTime, statusKey, useI18n, winKey } from '../../lib/i18n';
+import { carLabel, centerName, daysBetween, egp, mapsLink, minutesLeft, today, waLink } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 
 export default function BookingPage() {
@@ -17,7 +17,7 @@ export default function BookingPage() {
 
   if (q.loading) return <div className="page"><Loading /></div>;
   const b = q.data;
-  if (!b) return <div className="page"><p className="error">Booking not found.</p></div>;
+  if (!b) return <div className="page"><p className="error">{t('err.notFound')}</p></div>;
 
   const daysTo = daysBetween(today(), b.day);
   const approvedExtras = b.extras.filter((x) => x.status === 'approved').reduce((s, x) => s + x.price_egp, 0);
@@ -35,7 +35,7 @@ export default function BookingPage() {
         <div className="spread" style={{ alignItems: 'flex-start' }}>
           <div className="stack" style={{ '--gap': '6px' } as React.CSSProperties}>
             <h1>{lang === 'ar' && b.pkg?.name_ar ? b.pkg.name_ar : b.pkg?.name}</h1>
-            <p className="muted">{b.center?.name} — {carLabel(b.car, lang)}</p>
+            <p className="muted">{centerName(b.center, lang)} — {carLabel(b.car, lang)}</p>
           </div>
           <Status s={b.status} />
         </div>
@@ -63,7 +63,7 @@ export default function BookingPage() {
         {/* What the customer needs to do now */}
         {b.status === 'requested' && b.proposed_day && (
           <section className="panel panel-pad stack" style={{ '--gap': '12px', borderInlineStart: '4px solid var(--orange)' } as React.CSSProperties}>
-            <p>{t('b.newTime', { center: b.center?.name ?? '', day: fmtDay(b.proposed_day, lang, { weekday: 'long', day: 'numeric', month: 'long' }), win: t(winKey(b.proposed_win!)) })}</p>
+            <p>{t('b.newTime', { center: centerName(b.center, lang), day: fmtDay(b.proposed_day, lang, { weekday: 'long', day: 'numeric', month: 'long' }), win: t(winKey(b.proposed_win!)) })}</p>
             {b.center_note && <p className="small">“{b.center_note}”</p>}
             <div className="row">
               <button className="btn btn-ink" disabled={busy} onClick={() => run(() => store.acceptProposal(b.id))}>{t('b.accept')}</button>
@@ -142,7 +142,7 @@ export default function BookingPage() {
             {b.events.map((e) => (
               <li key={e.id}>
                 <span className="strong">{t(statusKey(e.status))}</span>
-                <span className="small muted"> — {new Date(e.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="small muted"> — {fmtTime(e.created_at, lang)}</span>
                 {e.note && <p className="small muted">{e.note}</p>}
               </li>
             ))}

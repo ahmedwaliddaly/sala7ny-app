@@ -9,6 +9,9 @@ export const brandById = (id: number) => BRANDS.find((b) => b.id === id);
 export const modelById = (id: number) => MODELS.find((m) => m.id === id);
 export const modelsForBrand = (brandId: number) => MODELS.filter((m) => m.brand === brandId);
 
+/** The center's name in the reader's language. */
+export const centerName = (c: Pick<Center, 'name' | 'name_ar'> | null | undefined, lang: 'en' | 'ar') => (lang === 'ar' && c?.name_ar ? c.name_ar : c?.name ?? '');
+
 export function carLabel(car: Car | null | undefined, lang: 'en' | 'ar' = 'en') {
   if (!car) return '';
   const m = modelById(car.car_model_id);
@@ -56,13 +59,17 @@ export function priceFor(prices: PackagePrice[], modelId: number) {
   return prices.find((p) => p.car_model_id === modelId) ?? null;
 }
 
+/** Arabic text with Western digits (0-9). Use this for every Arabic formatter. */
+export const locale = (lang: 'en' | 'ar', en = 'en-GB') => (lang === 'ar' ? 'ar-EG-u-nu-latn' : en);
+export const num = (n: number, lang: 'en' | 'ar' = 'en') => new Intl.NumberFormat(locale(lang, 'en-EG')).format(n);
+
 export function egp(n: number | null | undefined, lang: 'en' | 'ar' = 'en') {
   if (n == null) return '—';
-  const s = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG').format(n);
+  const s = num(n, lang);
   return lang === 'ar' ? `${s} ج.م` : `EGP ${s}`;
 }
 export const km = (n: number | null | undefined, lang: 'en' | 'ar' = 'en') =>
-  n == null ? '—' : `${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG').format(n)} ${lang === 'ar' ? 'كم' : 'km'}`;
+  n == null ? '—' : `${num(n, lang)} ${lang === 'ar' ? 'كم' : 'km'}`;
 
 // ---------- Reminders: time first, mileage only when the owner updates it ----------
 export type DueState = 'overdue' | 'soon' | 'ok' | 'unknown';

@@ -1,8 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Empty, Icon, Loading, Mono, Stars } from '../../components/ui';
 import { Rise, Stagger, m, spring } from '../../components/motion';
-import { dayName, fmtDay, useI18n } from '../../lib/i18n';
-import { carBrandId, carLabel, egp, km, mapsLink, priceFor, waLink } from '../../lib/logic';
+import { areaName, dayName, fmtDay, useI18n } from '../../lib/i18n';
+import { carBrandId, carLabel, centerName, egp, km, mapsLink, priceFor, waLink } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 
 export default function CenterPage() {
@@ -17,7 +17,7 @@ export default function CenterPage() {
   const car = cars.data?.find((c) => c.id === params.get('car')) ?? cars.data?.find((c) => center.data?.brand_ids.includes(carBrandId(c))) ?? null;
   if (center.loading || cars.loading) return <div className="page"><Loading /></div>;
   const c = center.data;
-  if (!c) return <div className="page"><Empty text="Center not found." /></div>;
+  if (!c) return <div className="page"><Empty text={t('err.notFound')} /></div>;
 
   const priced = (pkgs.data ?? []).filter((p) => p.active).map((p) => ({ p, price: car ? priceFor(p.prices, car.car_model_id) : null }))
     .filter((x) => x.price);
@@ -25,7 +25,7 @@ export default function CenterPage() {
   const wa = waLink(c.whatsapp, lang === 'ar' ? 'أهلًا، لقيتكم على صلّحني' : 'Hi, I found you on Sala7ny');
 
   const ar = lang === 'ar';
-  const name = ar && c.name_ar ? c.name_ar : c.name;
+  const name = centerName(c, lang);
   return (
     <>
     <div className="band">
@@ -42,7 +42,7 @@ export default function CenterPage() {
           </div>
         </div>
         <div className="info-chips">
-          <span><Icon name="pin" size={16} />{c.area} — {c.address}</span>
+          <span><Icon name="pin" size={16} />{areaName(c.area, t)} — {c.address}</span>
           <span><Icon name="clock" size={16} />{t('centers.open', { from: c.opens_at, to: c.closes_at })}{c.closed_days.length > 0 && `, ${t('centers.closed', { days: c.closed_days.map((d) => dayName(d, lang)).join(', ') })}`}</span>
         </div>
         <div className="row" style={{ '--gap': '8px' } as React.CSSProperties}>

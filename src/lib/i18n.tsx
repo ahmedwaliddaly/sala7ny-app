@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { locale } from './logic';
 import type { en as admin } from '../locales/admin';
 import type { en as center } from '../locales/center';
 import type { en as common } from '../locales/common';
@@ -48,5 +49,15 @@ export const dayName = (d: number, lang: Lang) => (lang === 'ar' ? DAYS_AR : DAY
 
 export function fmtDay(day: string, lang: Lang, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
   const [y, m, d] = day.split('-').map(Number);
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', opts).format(new Date(y, m - 1, d));
+  return new Intl.DateTimeFormat(locale(lang), opts).format(new Date(y, m - 1, d));
 }
+
+/** A moment such as a booking event, shown in Cairo time. */
+export const fmtTime = (iso: string, lang: Lang) =>
+  new Intl.DateTimeFormat(locale(lang), { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
+const AREA_KEYS: Record<string, Key> = {
+  'Nasr City': 'area.nasrCity', 'New Cairo': 'area.newCairo', Heliopolis: 'area.heliopolis', Nozha: 'area.nozha', Maadi: 'area.maadi', 'Sheikh Zayed': 'area.sheikhZayed',
+};
+/** Areas are stored in English. One that isn't in the list is shown as saved. */
+export const areaName = (area: string, t: Ctx['t']) => (AREA_KEYS[area] ? t(AREA_KEYS[area]) : area);

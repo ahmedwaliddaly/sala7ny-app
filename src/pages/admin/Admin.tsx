@@ -2,8 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import { CountUp, Rise, Stagger } from '../../components/motion';
 import { DemoBar, LangToggle } from '../../components/shell';
 import { Loading, Logo } from '../../components/ui';
-import { fmtDay, useI18n } from '../../lib/i18n';
-import { brandById } from '../../lib/logic';
+import { areaName, fmtDay, useI18n } from '../../lib/i18n';
+import { brandById, centerName } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 
 export default function Admin() {
@@ -41,8 +41,8 @@ export default function Admin() {
               <tbody>
                 {(centers.data ?? []).map((c) => (
                   <tr key={c.id}>
-                    <td><span className="strong">{c.name}</span><br /><span className="tiny muted">{c.address}</span></td>
-                    <td>{c.area}</td>
+                    <td><span className="strong">{centerName(c, lang)}</span><br /><span className="tiny muted">{c.address}</span></td>
+                    <td>{areaName(c.area, t)}</td>
                     <td className="small">{c.brand_ids.map((b) => brandById(b)?.name).join(', ')}</td>
                     <td className="small num"><a href={`tel:${c.phone}`}>{c.phone}</a>{c.whatsapp && c.whatsapp !== c.phone && <><br />WA {c.whatsapp}</>}</td>
                     <td className="small" style={{ whiteSpace: 'nowrap' }}>{c.plan}{c.plan === 'trial' && <> — {fmtDay(c.trial_ends_at, lang, { day: 'numeric', month: 'short' })}</>}</td>

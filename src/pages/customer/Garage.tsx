@@ -4,7 +4,7 @@ import CarForm from '../../components/CarForm';
 import { Empty, Err, Icon, Loading, Plate, Ring, Status, ConfirmButton } from '../../components/ui';
 import { Rise, Stagger } from '../../components/motion';
 import { fmtDay, useI18n, winKey } from '../../lib/i18n';
-import { carLabel, daysBetween, km, nextDue, today } from '../../lib/logic';
+import { carLabel, centerName, daysBetween, km, nextDue, today } from '../../lib/logic';
 import { useDueText } from '../../components/Due';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Car, ServiceRecord } from '../../lib/types';
@@ -106,7 +106,7 @@ export default function Garage() {
                 <span className="grow small">
                   <span className="strong" style={{ display: 'block' }}>{carLabel(b.car, lang)}</span>
                   {b.extras.some((x) => x.status === 'pending') ? t('b.extra')
-                    : b.proposed_day ? t('b.newTime', { center: b.center?.name ?? '', day: fmtDay(b.proposed_day, lang), win: t(winKey(b.proposed_win!)) })
+                    : b.proposed_day ? t('b.newTime', { center: centerName(b.center, lang), day: fmtDay(b.proposed_day, lang), win: t(winKey(b.proposed_win!)) })
                     : t('b.reminder', { when: b.day === today() ? t('b.today') : t('b.tomorrow') })}
                 </span>
                 <Icon name="chev" size={18} className="muted" style={{ transform: lang === 'ar' ? 'scaleX(-1)' : undefined }} />
@@ -164,7 +164,7 @@ export default function Garage() {
                 <span className="date-tile"><span>{fmtDay(b.day, lang, { weekday: 'short' })}</span><b className="num">{fmtDay(b.day, 'en', { day: 'numeric' })}</b><span>{fmtDay(b.day, lang, { month: 'short' })}</span></span>
                 <span className="grow stack" style={{ '--gap': '2px' } as React.CSSProperties}>
                   <span className="strong">{lang === 'ar' && b.pkg?.name_ar ? b.pkg.name_ar : b.pkg?.name}</span>
-                  <span className="small muted">{b.center?.name} — {t(winKey(b.win))}</span>
+                  <span className="small muted">{centerName(b.center, lang)} — {t(winKey(b.win))}</span>
                 </span>
                 <Status s={b.status} />
               </Link>

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Empty, Err, Field, Icon, Loading, Modal, Plate, Stamp } from '../../components/ui';
 import { m, spring } from '../../components/motion';
 import { fmtDay, useI18n } from '../../lib/i18n';
-import { carLabel, egp, km, nextDue, today } from '../../lib/logic';
+import { carLabel, centerName, egp, km, nextDue, today } from '../../lib/logic';
 import { useDueText } from '../../components/Due';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Car, Center } from '../../lib/types';
@@ -14,7 +14,7 @@ function AddRecord({ car, open, onClose }: { car: Car; open: boolean; onClose():
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const save = () => run(async () => {
-    if (!f.title.trim()) throw new Error(t('rec.title'));
+    if (!f.title.trim()) throw new Error('Enter what was done');
     await store.addManualRecord({ car_id: car.id, title: f.title.trim(), service_date: f.date, mileage: Number(f.mileage) || null,
       price_egp: Number(f.price) || null, next_service_date: f.nextDate || null, next_service_km: Number(f.nextKm) || null, notes: null });
     onClose();
@@ -120,9 +120,9 @@ export default function History() {
               <div className="when">{fmtDay(r.service_date, lang, { day: 'numeric', month: 'short', year: 'numeric' })}<br /><span className="num">{km(r.mileage, lang)}</span></div>
               <div className="what">
                 {r.title}
-                <small>{[c?.name, r.price_egp ? egp(r.price_egp, lang) : null].filter(Boolean).join(lang === 'ar' ? '، ' : ', ')}</small>
+                <small>{[centerName(c, lang), r.price_egp ? egp(r.price_egp, lang) : null].filter(Boolean).join(lang === 'ar' ? '، ' : ', ')}</small>
               </div>
-              {r.verified && c ? <Stamp center={c.name} day={r.service_date} small /> : <span className="manual-mark">{t('history.manual')}</span>}
+              {r.verified && c ? <Stamp center={centerName(c, lang)} day={r.service_date} small /> : <span className="manual-mark">{t('history.manual')}</span>}
             </div>
           );
         })}

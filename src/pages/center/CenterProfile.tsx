@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Err, Field } from '../../components/ui';
 import { useAuth } from '../../components/shell';
-import { dayName, useI18n } from '../../lib/i18n';
+import { areaName, dayName, useI18n } from '../../lib/i18n';
 import { AREAS, BRANDS, mobileToSave, nameToSave } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Center } from '../../lib/types';
@@ -31,7 +31,7 @@ function Form({ c, setup }: { c: Center | null; setup: boolean }) {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      if (!f.brand_ids.length) throw new Error(lang === 'ar' ? 'اختار ماركة واحدة على الأقل' : 'Pick at least one brand');
+      if (!f.brand_ids.length) throw new Error('Pick at least one brand');
       await store.saveCenter({
         id: c?.id, name: nameToSave(f.name), name_ar: f.name_ar.trim() || null, area: f.area, address: f.address.trim(), phone: f.phone.trim(),
         whatsapp: f.whatsapp.trim() ? mobileToSave(f.whatsapp, c?.whatsapp) : null, opens_at: f.opens_at, closes_at: f.closes_at, closed_days: f.closed_days,
@@ -55,7 +55,7 @@ function Form({ c, setup }: { c: Center | null; setup: boolean }) {
           <Field label={t('c.f.nameAr')}><input className="input" dir="rtl" value={f.name_ar} onChange={set('name_ar')} /></Field>
         </div>
         <div className="grid-2">
-          <Field label={t('c.f.area')}><select className="select" value={f.area} onChange={set('area')}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select></Field>
+          <Field label={t('c.f.area')}><select className="select" value={f.area} onChange={set('area')}>{AREAS.map((a) => <option key={a} value={a}>{areaName(a, t)}</option>)}</select></Field>
           <Field label={t('c.f.address')}><input className="input" required value={f.address} onChange={set('address')} /></Field>
         </div>
         <div className="grid-2">

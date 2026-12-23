@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Err, Field, Icon, Loading, Modal, Plate, Status, ConfirmButton } from '../../components/ui';
-import { fmtDay, statusKey, useI18n, winKey } from '../../lib/i18n';
-import { addDays, carLabel, completionError, egp, km, nextServiceKm, today, waLink, windowEnded } from '../../lib/logic';
+import { fmtDay, fmtTime, statusKey, useI18n, winKey } from '../../lib/i18n';
+import { addDays, carLabel, centerName, completionError, egp, km, nextServiceKm, today, waLink, windowEnded } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import { useCenter } from './CenterLayout';
 import { RequestItem } from './shared';
@@ -21,7 +21,7 @@ export default function CenterBooking() {
 
   if (q.loading || pkgs.loading) return <div className="page"><Loading /></div>;
   const b = q.data;
-  if (!b || b.center_id !== c.id) return <div className="page"><p className="error">Booking not found.</p></div>;
+  if (!b || b.center_id !== c.id) return <div className="page"><p className="error">{t('err.notFound')}</p></div>;
 
   const approved = b.extras.filter((x) => x.status === 'approved').reduce((s, x) => s + x.price_egp, 0);
   const price = pkgs.data?.find((p) => p.id === b.package_id)?.prices.find((p) => p.car_model_id === b.car?.car_model_id);
@@ -40,7 +40,7 @@ export default function CenterBooking() {
     setDoneOpen(true);
   };
   const wa = waLink(b.customer?.phone, lang === 'ar'
-    ? `أهلًا ${b.customer?.full_name.split(' ')[0]}، معاك ${c.name} بخصوص حجز ${carLabel(b.car, 'ar')}`
+    ? `أهلًا ${b.customer?.full_name.split(' ')[0]}، معاك ${centerName(c, 'ar')} بخصوص حجز ${carLabel(b.car, 'ar')}`
     : `Hi ${b.customer?.full_name.split(' ')[0]}, this is ${c.name} about your ${carLabel(b.car)} booking`);
 
   return (
@@ -108,7 +108,7 @@ export default function CenterBooking() {
           <h2>{t('b.timeline')}</h2>
           <ol className="timeline">{b.events.map((e) => (
             <li key={e.id}><span className="strong">{t(statusKey(e.status))}</span>
-              <span className="small muted"> — {new Date(e.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+              <span className="small muted"> — {fmtTime(e.created_at, lang)}</span>
               {e.note && <p className="small muted">{e.note}</p>}</li>
           ))}</ol>
         </section>

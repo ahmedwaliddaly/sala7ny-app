@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Empty, Loading, Status } from '../../components/ui';
 import { Rise, Stagger } from '../../components/motion';
 import { fmtDay, useI18n, winKey } from '../../lib/i18n';
-import { carLabel, egp, isActive } from '../../lib/logic';
+import { carLabel, centerName, egp, isActive } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 import type { BookingFull } from '../../lib/types';
 
@@ -18,7 +18,7 @@ function Row({ b }: { b: BookingFull }) {
       </span>
       <span className="grow stack" style={{ '--gap': '2px' } as React.CSSProperties}>
         <span className="strong">{lang === 'ar' && b.pkg?.name_ar ? b.pkg.name_ar : b.pkg?.name}</span>
-        <span className="small muted">{b.center?.name} — {carLabel(b.car, lang)} — {t(winKey(b.win))}</span>
+        <span className="small muted">{centerName(b.center, lang)} — {carLabel(b.car, lang)} — {t(winKey(b.win))}</span>
         {flag && <span className="small strong" style={{ color: 'var(--orange-ink)' }}>{b.proposed_day ? t('b.newTime', { center: '', day: fmtDay(b.proposed_day, lang), win: t(winKey(b.proposed_win!)) }).trim() : t('b.extra')}</span>}
       </span>
       <span className="stack" style={{ '--gap': '6px', alignItems: 'flex-end' } as React.CSSProperties}>
