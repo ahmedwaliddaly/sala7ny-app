@@ -18,6 +18,7 @@ import CustomerLayout from '../pages/customer/CustomerLayout';
 import Garage from '../pages/customer/Garage';
 import History from '../pages/customer/History';
 import '../styles.css';
+import '../styles/customer.css';
 
 const dict = mergeDicts(common, customer);
 

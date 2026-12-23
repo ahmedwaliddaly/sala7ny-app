@@ -23,6 +23,7 @@ import Prices from '../pages/center/Prices';
 import Schedule from '../pages/center/Schedule';
 import Today from '../pages/center/Today';
 import '../styles.css';
+import '../styles/dashboard.css';
 
 const dict = mergeDicts(common, center, admin);
 
