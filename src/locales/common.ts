@@ -61,6 +61,8 @@ export const en = {
   'wrong.admin': 'You’re signed in as {email}, an admin account. This app is for car owners.',
   'wrong.toApp': 'Open the customer app',
   'wrong.toSite': 'Open the dashboard',
+  'book.full': 'Full',
+  'book.over': 'Too late today',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -125,4 +127,6 @@ export const ar: Record<keyof typeof en, string> = {
   'wrong.admin': 'انت داخل بحساب {email}، وده حساب إدارة. التطبيق ده لأصحاب العربيات.',
   'wrong.toApp': 'افتح تطبيق العملاء',
   'wrong.toSite': 'افتح لوحة التحكم',
+  'book.full': 'كامل',
+  'book.over': 'فات وقتها النهارده',
 };

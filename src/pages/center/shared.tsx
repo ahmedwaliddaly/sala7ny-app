@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { Err, Field, Icon, Modal, Status } from '../../components/ui';
 import { m, spring } from '../../components/motion';
 import { fmtDay, useI18n, winKey } from '../../lib/i18n';
-import { WINDOWS, addDays, carLabel, egp, isClosed, minutesLeft, today } from '../../lib/logic';
-import { store, useAction } from '../../lib/store';
+import { WINDOWS, addDays, carLabel, egp, isClosed, minutesLeft, today, windowStillOpen } from '../../lib/logic';
+import { store, useAction, useQuery } from '../../lib/store';
 import type { BookingFull, Center, Win } from '../../lib/types';
 
 /** One booking line in the centre views. */
@@ -38,14 +38,18 @@ export function BookingLine({ b, showDay }: { b: BookingFull; showDay?: boolean 
 /** A request card with accept / propose / decline. */
 export function RequestItem({ b, center }: { b: BookingFull; center: Center }) {
   const { t, lang } = useI18n();
-  const { busy, error, run } = useAction();
+  const { busy, error, run, setError } = useAction();
   const [proposing, setProposing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
-  const [day, setDay] = useState(addDays(b.day, 1));
+  const days = Array.from({ length: 10 }, (_, i) => addDays(today(), i)).filter((d) => !isClosed(center, d) && WINDOWS.some((w) => windowStillOpen({ day: d, win: w }, center)));
+  const [day, setDay] = useState(days.find((d) => d > b.day) ?? days[0]);
   const [win, setWin] = useState<Win>(b.win);
   const [note, setNote] = useState('');
+  const caps = useQuery(async () => (proposing && day
+    ? Object.fromEntries(await Promise.all(WINDOWS.map(async (w) => [w, (await store.capacity(center.id, day, w)).free] as const))) : {}) as Partial<Record<Win, number>>, [proposing, day, center.id]);
+  const over = (w: Win) => !day || !windowStillOpen({ day, win: w }, center);
+  const blocked = (w: Win) => over(w) || !((caps.data?.[w] ?? 0) > 0);
   const mins = minutesLeft(b.expires_at);
-  const days = Array.from({ length: 10 }, (_, i) => addDays(today(), i)).filter((d) => !isClosed(center, d));
 
   return (
     <div className="panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 14, padding: 20, borderInlineStart: '4px solid var(--orange)' }}>
@@ -63,14 +67,14 @@ export function RequestItem({ b, center }: { b: BookingFull; center: Center }) {
       </div>
       <div className="row">
         <button className="btn btn-ink btn-sm" disabled={busy} onClick={() => run(() => store.centerRespond(b.id, 'accept'))}><Icon name="check" size={16} />{t('c.accept')}</button>
-        <button className="btn btn-line btn-sm" disabled={busy} onClick={() => setProposing(true)}>{t('c.propose')}</button>
-        <button className="btn btn-quiet btn-sm" disabled={busy} onClick={() => setRejecting(true)}>{t('c.reject')}</button>
+        <button className="btn btn-line btn-sm" disabled={busy} onClick={() => { setError(null); setProposing(true); }}>{t('c.propose')}</button>
+        <button className="btn btn-quiet btn-sm" disabled={busy} onClick={() => { setError(null); setRejecting(true); }}>{t('c.reject')}</button>
       </div>
-      <Err msg={error} />
+      {!proposing && !rejecting && <Err msg={error} />}
 
       <Modal open={proposing} onClose={() => setProposing(false)} title={t('c.propose')}
         footer={<><button className="btn btn-line" onClick={() => setProposing(false)}>{t('cancel')}</button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { await store.centerRespond(b.id, 'propose', day, win, note || undefined); setProposing(false); })}>{t('c.propose')}</button></>}>
+          <button className="btn btn-primary" disabled={busy || blocked(win)} onClick={() => run(async () => { await store.centerRespond(b.id, 'propose', day, win, note || undefined); setProposing(false); })}>{t('c.propose')}</button></>}>
         <div className="stack">
           <div className="days">{days.map((d) => (
             <button key={d} className="day" aria-pressed={day === d} onClick={() => setDay(d)}>
@@ -78,14 +82,19 @@ export function RequestItem({ b, center }: { b: BookingFull; center: Center }) {
               <span className="tiny">{fmtDay(d, lang, { weekday: 'short' })}</span><b className="num">{fmtDay(d, 'en', { day: 'numeric' })}</b>
             </button>))}</div>
           <div className="choices">{WINDOWS.map((w) => (
-            <button key={w} className="choice" aria-pressed={win === w} onClick={() => setWin(w)}><span className="strong">{t(winKey(w))}</span></button>))}</div>
+            <button key={w} className="choice" aria-pressed={win === w} disabled={blocked(w)} onClick={() => setWin(w)}><span className="strong">{t(winKey(w))}</span>
+              {!caps.loading && blocked(w) && <span className="choice-meta">{t(over(w) ? 'book.over' : 'book.full')}</span>}</button>))}</div>
           <Field label={t('b.centerNote')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <Err msg={error} />
         </div>
       </Modal>
       <Modal open={rejecting} onClose={() => setRejecting(false)} title={t('c.reject')}
         footer={<><button className="btn btn-line" onClick={() => setRejecting(false)}>{t('cancel')}</button>
           <button className="btn btn-danger" disabled={busy} onClick={() => run(async () => { await store.centerRespond(b.id, 'reject', undefined, undefined, note || undefined); setRejecting(false); })}>{t('c.reject')}</button></>}>
-        <Field label={t('b.centerNote')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={lang === 'ar' ? 'مثلًا: القطعة مش متوفرة الأسبوع ده' : 'e.g. part not available this week'} /></Field>
+        <div className="stack">
+          <Field label={t('b.centerNote')}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={lang === 'ar' ? 'مثلًا: القطعة مش متوفرة الأسبوع ده' : 'e.g. part not available this week'} /></Field>
+          <Err msg={error} />
+        </div>
       </Modal>
     </div>
   );

@@ -1,5 +1,5 @@
 // Demo data for the in-browser demo. All centers and people are fictional; prices are sample values.
-import { MODELS, addDays, today } from '../logic';
+import { MODELS, addDays, today, weekday } from '../logic';
 import type {
   Booking, BookingEvent, CapacityWindow, Car, Center, ExtraWork, PackagePrice, Profile, Review, ServicePackage, ServiceRecord, CapacityBlock, Win,
 } from '../types';
@@ -25,7 +25,11 @@ const iso = (day: string, hour = 10) => new Date(`${day}T${String(hour).padStart
 export function buildSeed(): DB {
   const T = today();
   const now = new Date().toISOString();
+  /** T + n days, moved off Friday (every demo center is closed): later for future visits, earlier for past ones. */
+  const visit = (n: number) => { let d = addDays(T, n); while (weekday(d) === 5) d = addDays(d, n > 0 ? 1 : -1); return d; };
 
+  // Demo exception: these 02 0000 numbers are not mobiles on purpose, so Call and WhatsApp can never reach a real person.
+  // The store checks a phone only when it is new or changed.
   const profiles: DB['profiles'] = [
     { id: 'u-ahmed', full_name: 'Ahmed Bahy', phone: '02 0000 1001', role: 'customer', no_show_count: 0, email: 'ahmed@demo.sala7ny', password: 'demo' },
     { id: 'u-sara', full_name: 'Sara Mostafa', phone: '02 0000 1002', role: 'customer', no_show_count: 1, email: 'sara@demo.sala7ny', password: 'demo' },
@@ -153,21 +157,21 @@ export function buildSeed(): DB {
   };
   const fullTrail: Booking['status'][] = ['requested', 'confirmed', 'arrived', 'in_progress', 'completed'];
 
-  const b1 = book({ id: 'b-1001', customer_id: 'u-ahmed', car_id: 'car-a3', center_id: 'c-elite', package_id: 'c-elite-sched', day: addDays(T, -120), win: 'morning', status: 'completed' }, fullTrail);
+  const b1 = book({ id: 'b-1001', customer_id: 'u-ahmed', car_id: 'car-a3', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(-120), win: 'morning', status: 'completed' }, fullTrail);
   done(b1, b1.quoted_price_egp, 58200, 10000, 365, '10,000 km scheduled service');
-  const b6 = book({ id: 'b-1006', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-sched', day: addDays(T, -200), win: 'dropoff', status: 'completed' }, fullTrail);
+  const b6 = book({ id: 'b-1006', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(-200), win: 'dropoff', status: 'completed' }, fullTrail);
   done(b6, b6.quoted_price_egp, 98900, 10000, 365, '10,000 km scheduled service');
-  const b9 = book({ id: 'b-1009', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-diag', day: addDays(T, -45), win: 'afternoon', status: 'completed' }, fullTrail);
+  const b9 = book({ id: 'b-1009', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-diag', day: visit(-45), win: 'afternoon', status: 'completed' }, fullTrail);
   done(b9, b9.quoted_price_egp, 109700, null, null, 'Computer diagnostics');
-  const b7 = book({ id: 'b-1007', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-kraft', package_id: 'c-kraft-sched', day: addDays(T, -60), win: 'morning', status: 'completed' }, fullTrail);
+  const b7 = book({ id: 'b-1007', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-kraft', package_id: 'c-kraft-sched', day: visit(-60), win: 'morning', status: 'completed' }, fullTrail);
   done(b7, b7.quoted_price_egp, 49800, 10000, 365, '10,000 km scheduled service');
-  book({ id: 'b-1008', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-oil', day: addDays(T, -30), win: 'morning', status: 'no_show' }, ['requested', 'confirmed', 'no_show']);
+  book({ id: 'b-1008', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-oil', day: visit(-30), win: 'morning', status: 'no_show' }, ['requested', 'confirmed', 'no_show']);
 
-  book({ id: 'b-1002', customer_id: 'u-ahmed', car_id: 'car-octavia', center_id: 'c-elite', package_id: 'c-elite-oil', day: addDays(T, 1), win: 'morning', status: 'confirmed' }, ['requested', 'confirmed']);
-  book({ id: 'b-1003', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-sched', day: addDays(T, 2), win: 'afternoon', status: 'requested',
+  book({ id: 'b-1002', customer_id: 'u-ahmed', car_id: 'car-octavia', center_id: 'c-elite', package_id: 'c-elite-oil', day: visit(1), win: 'morning', status: 'confirmed' }, ['requested', 'confirmed']);
+  book({ id: 'b-1003', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(2), win: 'afternoon', status: 'requested',
     customer_notes: 'Slight vibration when braking at high speed, please check.', expires_at: new Date(Date.now() + 95 * 60000).toISOString(), created_at: now }, ['requested']);
-  book({ id: 'b-1004', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-brakes', day: T, win: 'morning', status: 'in_progress', customer_confirmed: true }, ['requested', 'confirmed', 'arrived', 'in_progress']);
-  book({ id: 'b-1005', customer_id: 'u-sara', car_id: 'car-3008', center_id: 'c-franco', package_id: 'c-franco-oil', day: addDays(T, 3), win: 'morning', status: 'requested',
+  book({ id: 'b-1004', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-brakes', day: visit(0), win: 'morning', status: 'in_progress', customer_confirmed: true }, ['requested', 'confirmed', 'arrived', 'in_progress']);
+  book({ id: 'b-1005', customer_id: 'u-sara', car_id: 'car-3008', center_id: 'c-franco', package_id: 'c-franco-oil', day: visit(3), win: 'morning', status: 'requested',
     expires_at: new Date(Date.now() + 70 * 60000).toISOString(), created_at: now }, ['requested']);
 
   records.push({ id: 'rec-manual-1', car_id: 'car-octavia', booking_id: null, center_id: null, title: 'Oil change at a local workshop',
@@ -190,7 +194,7 @@ export function buildSeed(): DB {
   }
 
   const blocks: CapacityBlock[] = [
-    { id: 'blk-1', center_id: 'c-elite', day: addDays(T, 1), win: 'morning', slots: 1, reason: 'Phone booking: Mr. Hossam, Passat' },
+    { id: 'blk-1', center_id: 'c-elite', day: visit(1), win: 'morning', slots: 1, reason: 'Phone booking: Mr. Hossam, Passat' },
   ];
 
   return { profiles, centers, packages, prices, windows, blocks, cars, bookings, events, extras, records, reviews };

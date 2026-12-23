@@ -109,6 +109,10 @@ export const en = {
   'c.suspended': 'Your center is paused and hidden from customers. Contact Sala7ny to turn it back on.',
   'auth.sub.center': 'Your requests, prices and schedule in one place.',
   'auth.toApp': 'Own a car? Open the customer app',
+  'c.noshow.wait': 'You can mark a no-show after the visit time has ended.',
+  'c.mileage.last': 'Last reading: {km}',
+  'c.mileage.confirm': 'This is lower than the last reading ({km}). I checked the odometer and it is correct.',
+  'c.final.max': 'The most you can charge is {price}: the quote plus approved extras. Ask for approval first if there is more work.',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -221,4 +225,8 @@ export const ar: Record<keyof typeof en, string> = {
   'c.suspended': 'مركزك متوقف ومش ظاهر للعملاء. كلّم صلّحني علشان نرجّعه.',
   'auth.sub.center': 'طلباتك وأسعارك وجدولك في مكان واحد.',
   'auth.toApp': 'عندك عربية؟ افتح تطبيق العملاء',
+  'c.noshow.wait': 'تقدر تسجّل إن العميل محضرش بعد ما وقت الزيارة يخلص.',
+  'c.mileage.last': 'آخر قراءة: {km}',
+  'c.mileage.confirm': 'الرقم ده أقل من آخر قراءة ({km}). راجعت العداد والرقم صح.',
+  'c.final.max': 'أقصى مبلغ {price}: السعر المتفق عليه والشغل الزيادة اللي اتوافق عليه. لو فيه شغل تاني اطلب موافقة الأول.',
 };

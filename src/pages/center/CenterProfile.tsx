@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Err, Field } from '../../components/ui';
 import { useAuth } from '../../components/shell';
 import { dayName, useI18n } from '../../lib/i18n';
-import { AREAS, BRANDS } from '../../lib/logic';
+import { AREAS, BRANDS, mobileToSave, nameToSave } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Center } from '../../lib/types';
 
@@ -33,8 +33,8 @@ function Form({ c, setup }: { c: Center | null; setup: boolean }) {
     void run(async () => {
       if (!f.brand_ids.length) throw new Error(lang === 'ar' ? 'اختار ماركة واحدة على الأقل' : 'Pick at least one brand');
       await store.saveCenter({
-        id: c?.id, name: f.name.trim(), name_ar: f.name_ar.trim() || null, area: f.area, address: f.address.trim(), phone: f.phone.trim(),
-        whatsapp: f.whatsapp.trim() || null, opens_at: f.opens_at, closes_at: f.closes_at, closed_days: f.closed_days,
+        id: c?.id, name: nameToSave(f.name), name_ar: f.name_ar.trim() || null, area: f.area, address: f.address.trim(), phone: f.phone.trim(),
+        whatsapp: f.whatsapp.trim() ? mobileToSave(f.whatsapp, c?.whatsapp) : null, opens_at: f.opens_at, closes_at: f.closes_at, closed_days: f.closed_days,
         response_hours: Number(f.response_hours) || 2, brand_ids: f.brand_ids,
         lat: f.lat ? Number(f.lat) : null, lng: f.lng ? Number(f.lng) : null,
       });

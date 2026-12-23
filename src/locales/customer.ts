@@ -52,7 +52,6 @@ export const en = {
   'book.priceNote': 'Fixed for this service on your {car}. Any extra work needs your approval first.',
   'book.send': 'Send request',
   'book.sent': 'Request sent',
-  'book.full': 'Full',
   'book.left': '{n} left',
   'book.reply': '{center} will confirm the exact time within {h} hours. If they don’t answer, we’ll suggest another center.',
   'bookings.title': 'Bookings',
@@ -96,6 +95,7 @@ export const en = {
   'rec.nextKm': 'Next service at (km)',
   'egp.month': '{fee} / month',
   'auth.sub.customer': 'Your car, its prices and its service book in one place.',
+  'book.booked': 'Already booked for this car',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -151,7 +151,6 @@ export const ar: Record<keyof typeof en, string> = {
   'book.priceNote': 'سعر ثابت للخدمة دي على {car}. أي شغل زيادة محتاج موافقتك الأول.',
   'book.send': 'ابعت الطلب',
   'book.sent': 'الطلب اتبعت',
-  'book.full': 'كامل',
   'book.left': 'فاضل {n}',
   'book.reply': '{center} هيأكد الميعاد بالظبط خلال {h} ساعات. لو مردوش، هنقترح عليك مركز تاني.',
   'bookings.title': 'الحجوزات',
@@ -195,4 +194,5 @@ export const ar: Record<keyof typeof en, string> = {
   'rec.nextKm': 'الصيانة الجاية عند (كم)',
   'egp.month': '{fee} / شهر',
   'auth.sub.customer': 'عربيتك، أسعارها، ودفتر صيانتها في مكان واحد.',
+  'book.booked': 'محجوز للعربية دي',
 };

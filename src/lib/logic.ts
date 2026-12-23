@@ -18,14 +18,21 @@ export function carLabel(car: Car | null | undefined, lang: 'en' | 'ar' = 'en') 
 }
 export const carBrandId = (car: Car) => modelById(car.car_model_id)?.brand ?? -1;
 
-// ---------- Dates (all local calendar days, YYYY-MM-DD) ----------
+// ---------- Dates (calendar days in Cairo, YYYY-MM-DD) ----------
 export function isoDay(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-export const today = () => isoDay(new Date());
+/** The calendar day and minutes since midnight in Cairo, wherever the device is. */
+export function cairoNow(at: Date = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+}
+export const today = (at?: Date) => cairoNow(at).day;
 export function addDays(day: string, n: number) {
   const [y, m, d] = day.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
@@ -83,6 +90,71 @@ export function nextDue(car: Car, records: ServiceRecord[]): Due {
 export const WINDOWS: Win[] = ['morning', 'afternoon', 'dropoff'];
 export const isActive = (s: BookingStatus) => ['requested', 'confirmed', 'arrived', 'in_progress'].includes(s);
 export const needsCenterReply = (b: Booking) => b.status === 'requested' && !b.proposed_day;
+
+// ---------- Shared booking rules: enforced in store/local.ts, and used by screens to disable what isn't allowed ----------
+// Functions named ...Error return a message from lib/errors.ts, or null when everything is fine.
+type Hours = Pick<Center, 'opens_at' | 'closes_at'>;
+type Slot = { day: string; win: Win };
+const toMinutes = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+/** Minutes since midnight. Drop-off runs until closing; a center that closes at or after midnight counts as 24:00. */
+export function windowTimes(win: Win, c: Hours) {
+  if (win === 'morning') return { start: 9 * 60, end: 13 * 60 };
+  if (win === 'afternoon') return { start: 13 * 60, end: 18 * 60 };
+  const closes = toMinutes(c.closes_at);
+  return { start: 0, end: closes <= toMinutes(c.opens_at) ? 24 * 60 : closes };
+}
+
+/** Morning and afternoon can be picked until they start, drop-off until the center closes. */
+export function windowStillOpen({ day, win }: Slot, c: Hours, at?: Date) {
+  const now = cairoNow(at);
+  if (day !== now.day) return day > now.day;
+  const w = windowTimes(win, c);
+  return now.minutes < (win === 'dropoff' ? w.end : w.start);
+}
+export function windowEnded({ day, win }: Slot, c: Hours, at?: Date) {
+  const now = cairoNow(at);
+  return day !== now.day ? day < now.day : now.minutes >= windowTimes(win, c).end;
+}
+
+/** free must not count the booking being moved. */
+export function slotError(slot: Slot, c: Hours, free: number, at?: Date) {
+  if (slot.day < today(at)) return 'Pick today or a later day';
+  if (!windowStillOpen(slot, c, at)) return 'That time has already started. Pick another time';
+  if (free <= 0) return 'That window is full. Pick another time';
+  return null;
+}
+
+/** One open booking per car, day and window, at any center. */
+export const hasOpenBooking = (bookings: Booking[], carId: string, slot: Slot, exceptId?: string) =>
+  bookings.some((b) => b.id !== exceptId && b.car_id === carId && b.day === slot.day && b.win === slot.win && isActive(b.status));
+
+/** agreed = quote + approved extras. */
+export function completionError(i: { final_price: number; mileage: number; mileage_confirmed?: boolean }, agreed: number, currentMileage: number) {
+  if (!(i.final_price > 0)) return 'Enter a price above 0';
+  if (i.final_price > agreed) return 'The final price is above the agreed total. Ask the customer to approve extra work first';
+  if (!(i.mileage > 0)) return 'Enter the mileage';
+  if (i.mileage < currentMileage && !i.mileage_confirmed) return 'This mileage is lower than the last reading. Confirm it is correct';
+  return null;
+}
+export const nextServiceKm = (mileage: number, intervalKm: number | null | undefined) => (mileage > 0 && intervalKm ? mileage + intervalKm : null);
+
+/** "+20 100 123 4567" and "0100 123 4567" -> "01001234567". Null when it isn't an Egyptian mobile. */
+export function normalizeMobile(raw: string) {
+  const p = raw.replace(/\s/g, '').replace(/^\+200?/, '0');
+  return /^01[0125]\d{8}$/.test(p) ? p : null;
+}
+/** The number to save. An unchanged number is kept as it is, so older accounts can still edit everything else. */
+export function mobileToSave(next: string, current?: string | null) {
+  if (current != null && next.trim() === current.trim()) return current;
+  const p = normalizeMobile(next);
+  if (!p) throw new Error('Enter an Egyptian mobile number, like 010 1234 5678');
+  return p;
+}
+export function nameToSave(name: string) {
+  if (!name.trim()) throw new Error('Enter a name');
+  return name.trim();
+}
 
 export function minutesLeft(iso: string | null) {
   if (!iso) return null;

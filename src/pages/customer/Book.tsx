@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { Err, Field, Icon, Loading } from '../../components/ui';
 import { SuccessCheck, m, spring } from '../../components/motion';
 import { fmtDay, useI18n, winDescKey, winKey } from '../../lib/i18n';
-import { WINDOWS, addDays, carLabel, egp, isClosed, priceFor, today } from '../../lib/logic';
+import { WINDOWS, addDays, carLabel, egp, hasOpenBooking, isClosed, priceFor, today, windowStillOpen } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Win } from '../../lib/types';
 
@@ -15,6 +15,7 @@ export default function Book() {
   const center = useQuery(() => store.getCenter(centerId), [centerId]);
   const pkgs = useQuery(() => store.listPackages(centerId), [centerId]);
   const cars = useQuery(() => store.myCars(), []);
+  const mine = useQuery(() => store.myBookings(), []);
   const [day, setDay] = useState<string>('');
   const [win, setWin] = useState<Win | ''>('');
   const [notes, setNotes] = useState('');
@@ -74,9 +75,10 @@ export default function Book() {
           <div className="days" role="group" aria-label={t('book.day')}>
             {days.map((d) => {
               const closed = isClosed(c, d);
+              const over = !WINDOWS.some((w) => windowStillOpen({ day: d, win: w }, c));
               const on = day === d;
               return (
-                <button key={d} className="day" aria-pressed={on} disabled={closed} onClick={() => { setDay(d); setWin(''); }}>
+                <button key={d} className="day" aria-pressed={on} disabled={closed || over} onClick={() => { setDay(d); setWin(''); }}>
                   {on && <m.span layoutId="day-bg" className="day-bg" transition={spring} />}
                   <span className="tiny">{fmtDay(d, lang, { weekday: 'short' })}</span>
                   <b className="num">{fmtDay(d, 'en', { day: 'numeric' })}</b>
@@ -95,13 +97,15 @@ export default function Book() {
               <div className="choices" role="group" aria-label={t('book.window')}>
                 {WINDOWS.map((w) => {
                   const k = cap.data?.[w];
-                  const full = !k || k.free <= 0;
+                  const over = !windowStillOpen({ day, win: w }, c);
+                  const booked = hasOpenBooking(mine.data ?? [], car.id, { day, win: w });
+                  const full = over || booked || !k || k.free <= 0;
                   return (
                     <button key={w} className="choice" aria-pressed={win === w} disabled={full} onClick={() => setWin(w)}>
                       <Icon name={w === 'dropoff' ? 'car' : 'clock'} size={22} style={{ color: win === w ? 'var(--orange)' : 'var(--muted)', marginBottom: 6 }} />
                       <span className="strong">{t(winKey(w))}</span>
                       <span className="choice-meta">{t(winDescKey(w))}</span>
-                      <span className="choice-meta" style={{ color: full ? 'var(--danger)' : k && k.free <= 1 ? 'var(--orange-ink)' : undefined, fontWeight: 600 }}>{cap.loading ? '…' : full ? t('book.full') : t('book.left', { n: k!.free })}</span>
+                      <span className="choice-meta" style={{ color: full ? 'var(--danger)' : k && k.free <= 1 ? 'var(--orange-ink)' : undefined, fontWeight: 600 }}>{cap.loading ? '…' : over ? t('book.over') : booked ? t('book.booked') : full ? t('book.full') : t('book.left', { n: k!.free })}</span>
                       {win === w && <m.span className="tick" layoutId="win-tick" transition={spring}><Icon name="check" size={14} strokeWidth={3} /></m.span>}
                     </button>
                   );

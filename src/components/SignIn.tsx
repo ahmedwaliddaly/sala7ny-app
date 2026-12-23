@@ -5,6 +5,7 @@ import { m, spring } from './motion';
 import { DemoBar, LangToggle } from './shell';
 import { Err, Field, Icon, Logo } from './ui';
 import { useI18n } from '../lib/i18n';
+import { mobileToSave, nameToSave } from '../lib/logic';
 import { appUrl } from '../lib/product';
 import { store, useAction } from '../lib/store';
 import type { Role } from '../lib/types';
@@ -25,7 +26,7 @@ export default function SignIn({ role }: { role: Role }) {
     void run(async () => {
       if (mode === 'in') await store.signIn(form.email, form.password);
       else if (role !== 'admin') {
-        await store.signUp({ ...form, role });
+        await store.signUp({ ...form, full_name: nameToSave(form.full_name), phone: mobileToSave(form.phone), role });
         // No session after sign-up means the email has to be confirmed first.
         if (!(await store.currentUser())) setSentTo(form.email);
       }

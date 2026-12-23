@@ -137,4 +137,4 @@ export interface ServiceRecord {
 export interface Review { id: string; booking_id: string; center_id: string; customer_id: string; rating: number; comment: string | null; created_at: string; customer_name?: string }
 
 export interface NewBooking { car_id: string; center_id: string; package_id: string; day: string; win: Win; notes?: string }
-export interface CompleteInput { final_price: number; mileage: number; next_date: string | null; next_km: number | null; note?: string }
+export interface CompleteInput { final_price: number; mileage: number; next_date: string | null; next_km: number | null; note?: string; /** Set after the center confirms a reading below the car's last one. */ mileage_confirmed?: boolean }

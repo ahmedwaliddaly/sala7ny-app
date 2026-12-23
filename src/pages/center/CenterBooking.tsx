@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Err, Field, Icon, Loading, Modal, Plate, Status, ConfirmButton } from '../../components/ui';
 import { fmtDay, statusKey, useI18n, winKey } from '../../lib/i18n';
-import { addDays, carLabel, egp, km, today, waLink } from '../../lib/logic';
+import { addDays, carLabel, completionError, egp, km, nextServiceKm, today, waLink, windowEnded } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';
 import { useCenter } from './CenterLayout';
 import { RequestItem } from './shared';
@@ -13,11 +13,11 @@ export default function CenterBooking() {
   const { t, lang } = useI18n();
   const q = useQuery(() => store.getBooking(id), [id]);
   const pkgs = useQuery(() => store.listPackages(c.id), [c.id]);
-  const { busy, error, run } = useAction();
+  const { busy, error, run, setError } = useAction();
   const [extraOpen, setExtraOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [extra, setExtra] = useState({ desc: '', price: '' });
-  const [fin, setFin] = useState<{ price: string; mileage: string; nextDate: string; nextKm: string; note: string } | null>(null);
+  const [fin, setFin] = useState<{ price: string; mileage: string; nextDate: string; nextKm: string; note: string; confirmed: boolean } | null>(null);
 
   if (q.loading || pkgs.loading) return <div className="page"><Loading /></div>;
   const b = q.data;
@@ -25,15 +25,18 @@ export default function CenterBooking() {
 
   const approved = b.extras.filter((x) => x.status === 'approved').reduce((s, x) => s + x.price_egp, 0);
   const price = pkgs.data?.find((p) => p.id === b.package_id)?.prices.find((p) => p.car_model_id === b.car?.car_model_id);
+  const agreed = b.quoted_price_egp + approved;
+  const lastKm = b.car?.current_mileage ?? 0;
+  const ended = windowEnded(b, c);
   const pending = b.extras.some((x) => x.status === 'pending');
 
   const openComplete = () => {
-    const mileage = b.car?.current_mileage ?? 0;
     setFin({
-      price: String(b.quoted_price_egp + approved), mileage: String(mileage),
+      price: String(b.quoted_price_egp + approved), mileage: '',
       nextDate: price?.interval_days ? addDays(today(), price.interval_days) : '',
-      nextKm: price?.interval_km ? String(mileage + price.interval_km) : '', note: '',
+      nextKm: '', note: '', confirmed: false,
     });
+    setError(null);
     setDoneOpen(true);
   };
   const wa = waLink(b.customer?.phone, lang === 'ar'
@@ -79,16 +82,17 @@ export default function CenterBooking() {
         <section className="row">
           {b.status === 'confirmed' && <>
             <button className="btn btn-ink" disabled={busy} onClick={() => run(() => store.advanceBooking(b.id, 'arrived'))}>{t('c.arrived')}</button>
-            <ConfirmButton className="btn btn-danger" disabled={busy} label={t('c.noshow')} question={lang === 'ar' ? 'تسجّل إن العميل محضرش؟' : 'Mark this customer as a no-show?'} confirmLabel={t('c.noshow')} onConfirm={() => void run(() => store.advanceBooking(b.id, 'no_show'))} />
+            <ConfirmButton className="btn btn-danger" disabled={busy || !ended} label={t('c.noshow')} question={lang === 'ar' ? 'تسجّل إن العميل محضرش؟' : 'Mark this customer as a no-show?'} confirmLabel={t('c.noshow')} onConfirm={() => void run(() => store.advanceBooking(b.id, 'no_show'))} />
+            {!ended && <span className="small muted">{t('c.noshow.wait')}</span>}
           </>}
           {b.status === 'arrived' && <button className="btn btn-ink" disabled={busy} onClick={() => run(() => store.advanceBooking(b.id, 'in_progress'))}>{t('c.start')}</button>}
           {(b.status === 'arrived' || b.status === 'in_progress') && <>
-            <button className="btn btn-line" disabled={busy} onClick={() => setExtraOpen(true)}>{t('c.extra')}</button>
+            <button className="btn btn-line" disabled={busy} onClick={() => { setError(null); setExtraOpen(true); }}>{t('c.extra')}</button>
             <button className="btn btn-primary" disabled={busy || pending} onClick={openComplete}>{t('c.complete')}</button>
           </>}
         </section>
         {pending && <p className="notice">{t('c.extra.pending', { price: egp(b.extras.filter((x) => x.status === 'pending').reduce((s, x) => s + x.price_egp, 0), lang) })}</p>}
-        <Err msg={error} />
+        {!extraOpen && !doneOpen && <Err msg={error} />}
 
         {b.extras.length > 0 && (
           <section className="stack" style={{ '--gap': '10px' } as React.CSSProperties}>
@@ -116,22 +120,26 @@ export default function CenterBooking() {
         <div className="stack">
           <Field label={t('c.extra.desc')}><textarea className="textarea" value={extra.desc} onChange={(e) => setExtra({ ...extra, desc: e.target.value })} placeholder={lang === 'ar' ? 'مثلًا: الطنابير الخلفي تحت الحد الأدنى (19.2 مم، الحد 20 مم)' : 'e.g. Rear discs below minimum (19.2 mm, minimum 20 mm)'} /></Field>
           <Field label={t('c.extra.price')}><input className="input num" inputMode="numeric" value={extra.price} onChange={(e) => setExtra({ ...extra, price: e.target.value.replace(/[^\d]/g, '') })} /></Field>
+          <Err msg={error} />
         </div>
       </Modal>
 
       <Modal open={doneOpen} onClose={() => setDoneOpen(false)} title={t('c.complete')}
         footer={fin && <><button className="btn btn-line" onClick={() => setDoneOpen(false)}>{t('cancel')}</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => {
-            await store.completeBooking(b.id, { final_price: Number(fin.price), mileage: Number(fin.mileage), next_date: fin.nextDate || null, next_km: Number(fin.nextKm) || null, note: fin.note || undefined });
+            const input = { final_price: Number(fin.price), mileage: Number(fin.mileage), mileage_confirmed: fin.confirmed, next_date: fin.nextDate || null, next_km: Number(fin.nextKm) || null, note: fin.note || undefined };
+            const problem = completionError(input, agreed, lastKm); // checked here too, because live mode doesn't yet
+            if (problem) throw new Error(problem);
+            await store.completeBooking(b.id, input);
             setDoneOpen(false);
           })}>{t('c.completeSave')}</button></>}>
         {fin && (
           <div className="stack">
             <div className="grid-2">
               <Field label={t('c.final')}><input className="input num" inputMode="numeric" value={fin.price} onChange={(e) => setFin({ ...fin, price: e.target.value.replace(/[^\d]/g, '') })} /></Field>
-              <Field label={t('c.mileage')}><input className="input num" inputMode="numeric" value={fin.mileage} onChange={(e) => {
+              <Field label={t('c.mileage')} hint={lastKm > 0 ? t('c.mileage.last', { km: km(lastKm, lang) }) : undefined}><input className="input num" inputMode="numeric" value={fin.mileage} onChange={(e) => {
                 const v = e.target.value.replace(/[^\d]/g, '');
-                setFin({ ...fin, mileage: v, nextKm: price?.interval_km ? String((Number(v) || 0) + price.interval_km) : fin.nextKm });
+                setFin({ ...fin, mileage: v, confirmed: false, nextKm: price?.interval_km ? String(nextServiceKm(Number(v), price.interval_km) ?? '') : fin.nextKm });
               }} /></Field>
             </div>
             <div className="grid-2">
@@ -140,7 +148,14 @@ export default function CenterBooking() {
             </div>
             <p className="small muted">{t('c.prefill')}</p>
             <Field label={t('b.centerNote')}><input className="input" value={fin.note} onChange={(e) => setFin({ ...fin, note: e.target.value })} /></Field>
-            {Number(fin.price) > b.quoted_price_egp + approved && <p className="notice small">{lang === 'ar' ? 'السعر النهائي أعلى من المتفق عليه والشغل الزيادة اللي اتوافق عليه. العميل هيشوف الفرق.' : 'The final price is higher than the quote plus approved extras. The customer will see the difference.'}</p>}
+            {Number(fin.mileage) > 0 && Number(fin.mileage) < lastKm && (
+              <label className="notice small row" style={{ '--gap': '10px', flexWrap: 'nowrap' } as React.CSSProperties}>
+                <input type="checkbox" checked={fin.confirmed} onChange={(e) => setFin({ ...fin, confirmed: e.target.checked })} />
+                <span>{t('c.mileage.confirm', { km: km(lastKm, lang) })}</span>
+              </label>
+            )}
+            {Number(fin.price) > agreed && <p className="notice small">{t('c.final.max', { price: egp(agreed, lang) })}</p>}
+            <Err msg={error} />
           </div>
         )}
       </Modal>
