@@ -15,7 +15,8 @@ None yet.
 - A closed day can't be reopened from Schedule (FEATURES.md, A6).
 - Deleting a service shows no error when it fails (`src/pages/center/Prices.tsx`).
 - The "Spots" label in the "Block a spot" dialog is English only (`src/pages/center/shared.tsx`).
-- On a phone, the admin header is wider than the screen.
+- On a phone, the admin header and the Arabic landing header are wider than the screen.
+- On a phone, the center dashboard has no language switch or sign-out (`.cside-foot` is hidden in `dashboard.css`).
 
 ## Done
 
