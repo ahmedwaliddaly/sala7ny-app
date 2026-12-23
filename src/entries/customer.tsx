@@ -3,7 +3,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import SignIn from '../components/SignIn';
-import { Shell, ToOtherProduct, useAuth } from '../components/shell';
+import { Shell, ToOtherProduct, WrongAccount, useAuth } from '../components/shell';
 import { Loading } from '../components/ui';
 import { I18nProvider, mergeDicts } from '../lib/i18n';
 import { websiteUrl } from '../lib/product';
@@ -25,7 +25,7 @@ function CustomerOnly({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="page"><Loading /></div>;
   if (!user) return <Navigate to="/signin" replace />;
-  if (user.role !== 'customer') return <ToOtherProduct url={() => websiteUrl('/')} />;
+  if (user.role !== 'customer') return <WrongAccount user={user} />;
   return <>{children}</>;
 }
 

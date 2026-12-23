@@ -16,6 +16,7 @@ export default function SignIn({ role }: { role: Role }) {
   const [params] = useSearchParams();
   const [mode, setMode] = useState<'in' | 'up'>(params.get('as') === 'center' ? 'up' : 'in');
   const [form, setForm] = useState({ email: '', password: '', full_name: '', phone: '' });
+  const [sentTo, setSentTo] = useState('');
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
@@ -23,7 +24,11 @@ export default function SignIn({ role }: { role: Role }) {
     e.preventDefault();
     void run(async () => {
       if (mode === 'in') await store.signIn(form.email, form.password);
-      else if (role !== 'admin') await store.signUp({ ...form, role });
+      else if (role !== 'admin') {
+        await store.signUp({ ...form, role });
+        // No session after sign-up means the email has to be confirmed first.
+        if (!(await store.currentUser())) setSentTo(form.email);
+      }
     });
   };
   const personas = store.personas().filter((p) => p.role === role);
@@ -43,7 +48,13 @@ export default function SignIn({ role }: { role: Role }) {
       </div>
 
       <main className="page" style={{ marginTop: -72, position: 'relative', zIndex: 2, paddingTop: 0, display: 'grid', gridTemplateColumns: personas.length ? 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' : 'minmax(0, 480px)', gap: 24, alignItems: 'start' }}>
-        <m.form className="panel panel-pad stack" onSubmit={submit} style={{ '--gap': '16px', padding: 26 } as React.CSSProperties}
+        {sentTo ? (
+          <section className="panel panel-pad stack" role="status" style={{ padding: 26 }}>
+            <h2>{t('auth.check')}</h2>
+            <p>{t('auth.check.d', { email: sentTo })}</p>
+            <button className="btn btn-line" onClick={() => { setSentTo(''); setMode('in'); setForm({ ...form, password: '' }); }}>{t('auth.check.back')}</button>
+          </section>
+        ) : <m.form className="panel panel-pad stack" onSubmit={submit} style={{ '--gap': '16px', padding: 26 } as React.CSSProperties}
           initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
           {role !== 'admin' && <div className="chips" role="tablist" style={{ background: 'var(--paper)', padding: 4, borderRadius: 999, gap: 0 }}>
             {(['in', 'up'] as const).map((md) => (
@@ -76,7 +87,7 @@ export default function SignIn({ role }: { role: Role }) {
             {mode === 'in' ? t('auth.new') : t('auth.have')}
           </button>}
           {role === 'center' && <a className="small muted" style={{ textAlign: 'center' }} href={appUrl()}>{t('auth.toApp')}</a>}
-        </m.form>
+        </m.form>}
 
         {personas.length > 0 && (
           <m.section className="panel panel-pad stack" style={{ '--gap': '14px', padding: 26 } as React.CSSProperties}

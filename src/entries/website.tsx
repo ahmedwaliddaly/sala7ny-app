@@ -3,7 +3,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import SignIn from '../components/SignIn';
-import { Shell, ToOtherProduct, useAuth } from '../components/shell';
+import { Shell, ToOtherProduct, WrongAccount, useAuth } from '../components/shell';
 import { Loading } from '../components/ui';
 import { I18nProvider, mergeDicts } from '../lib/i18n';
 import { appUrl } from '../lib/product';
@@ -31,7 +31,7 @@ function Only({ role, children }: { role: 'center' | 'admin'; children: ReactNod
   const { user, loading } = useAuth();
   if (loading) return <div className="page"><Loading /></div>;
   if (!user) return <Navigate to={role === 'admin' ? '/signin?for=admin' : '/signin'} replace />;
-  if (user.role === 'customer') return <ToOtherProduct url={() => appUrl()} />;
+  if (user.role === 'customer') return <WrongAccount user={user} />;
   if (user.role !== role) return <Navigate to={`/${user.role}`} replace />;
   return <>{children}</>;
 }

@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { HashRouter, NavLink, useLocation } from 'react-router-dom';
 import { useI18n } from '../lib/i18n';
+import { appUrl, websiteUrl } from '../lib/product';
 import { store, useQuery } from '../lib/store';
 import type { Profile } from '../lib/types';
 import { MotionRoot, m } from './motion';
-import { Icon } from './ui';
+import { Icon, Logo } from './ui';
 
 interface AuthCtx { user: Profile | null; loading: boolean }
 const Auth = createContext<AuthCtx>({ user: null, loading: true });
@@ -60,5 +61,27 @@ export function PillLink({ to, end, group, children }: { to: string; end?: boole
         </>
       )}
     </NavLink>
+  );
+}
+
+/** Signed in with an account that belongs to the other product: say so, link there, or sign out. Never redirects. */
+export function WrongAccount({ user }: { user: Profile }) {
+  const { t } = useI18n();
+  const owner = user.role === 'customer';
+  return (
+    <>
+      <DemoBar />
+      <header className="topbar"><div className="topbar-in"><Logo light /><span className="grow" /><LangToggle light /></div></header>
+      <main className="page" style={{ maxWidth: 560 }}>
+        <section className="panel panel-pad stack">
+          <h1>{t('wrong.title')}</h1>
+          <p>{t(owner ? 'wrong.owner' : user.role === 'center' ? 'wrong.center' : 'wrong.admin', { email: user.email ?? user.full_name })}</p>
+          <div className="row">
+            <a className="btn btn-primary" href={owner ? appUrl() : websiteUrl(`/${user.role}`)}>{t(owner ? 'wrong.toApp' : 'wrong.toSite')}</a>
+            <button className="btn btn-line" onClick={() => { void store.signOut(); }}>{t('signout')}</button>
+          </div>
+        </section>
+      </main>
+    </>
   );
 }

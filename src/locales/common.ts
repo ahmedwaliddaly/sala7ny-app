@@ -52,6 +52,15 @@ export const en = {
   'optional': 'optional',
   'edit': 'Edit',
   'delete': 'Delete',
+  'auth.check': 'Check your email',
+  'auth.check.d': 'We sent a confirmation link to {email}. Open it, then sign in here.',
+  'auth.check.back': 'Back to sign in',
+  'wrong.title': 'This account belongs somewhere else',
+  'wrong.owner': 'You’re signed in as {email}, a car owner account. This website is for service centers.',
+  'wrong.center': 'You’re signed in as {email}, a service center account. This app is for car owners.',
+  'wrong.admin': 'You’re signed in as {email}, an admin account. This app is for car owners.',
+  'wrong.toApp': 'Open the customer app',
+  'wrong.toSite': 'Open the dashboard',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -107,4 +116,13 @@ export const ar: Record<keyof typeof en, string> = {
   'optional': 'اختياري',
   'edit': 'تعديل',
   'delete': 'حذف',
+  'auth.check': 'راجع إيميلك',
+  'auth.check.d': 'بعتنا رابط تأكيد على {email}. افتحه، وبعدين سجّل الدخول من هنا.',
+  'auth.check.back': 'رجوع لتسجيل الدخول',
+  'wrong.title': 'الحساب ده مكانه مش هنا',
+  'wrong.owner': 'انت داخل بحساب {email}، وده حساب صاحب عربية. الموقع ده لمراكز الصيانة.',
+  'wrong.center': 'انت داخل بحساب {email}، وده حساب مركز صيانة. التطبيق ده لأصحاب العربيات.',
+  'wrong.admin': 'انت داخل بحساب {email}، وده حساب إدارة. التطبيق ده لأصحاب العربيات.',
+  'wrong.toApp': 'افتح تطبيق العملاء',
+  'wrong.toSite': 'افتح لوحة التحكم',
 };
