@@ -20,6 +20,17 @@ Neither product may import the other's pages. Links between them come from `src/
 | `npm run test` | Unit tests |
 | `npm run test:e2e` | Two-tab smoke test. First time only: `npx playwright install chromium` |
 
+### Ports
+
+Both agents work at the same time, each in their own folder, so each uses their own ports:
+
+| Agent | `npm run dev` | `npm run test:e2e` |
+|---|---|---|
+| Claude Code | 5173 (default) | 5199 (default) |
+| Codex | 5174: `npm run dev -- --port 5174 --strictPort` | 5200: set `E2E_PORT=5200` |
+
+Set the port in PowerShell with `$env:E2E_PORT=5200; npm run test:e2e`, or in bash with `E2E_PORT=5200 npm run test:e2e`. The test always starts its own server and stops with an error if the port is busy. Don't stop the other agent's server; pick another port.
+
 Demo password for every account: `demo`. Admin sign-in is `/#/admin`; keep it unlinked.
 
 ## Who owns what
