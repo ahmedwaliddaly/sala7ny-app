@@ -2,11 +2,11 @@
 
 Car owners in Cairo book maintenance at service centers that work on their brand, at a fixed price for their exact model. Centers get a booking inbox, a price list per model, capacity control, a customer list and a stamped digital service book for every car they touch.
 
-Three apps in one codebase:
+Two products in one codebase, a customer app and a website for centers and admins:
 
 | Who | Route | What they do |
 |---|---|---|
-| Car owner | `/#/app` | Add cars, see when service is due, find centers for their brand, book a time window, approve or decline extra work, keep a verified service book, review completed visits |
+| Car owner | `/app.html` | Add cars, see when service is due, find centers for their brand, book a time window, approve or decline extra work, keep a verified service book, review completed visits |
 | Service center | `/#/center` | Answer requests (accept, suggest another time, decline), run the day (arrived, in service, completed, no-show), ask approval for extra work, set prices per package × model, set capacity per window, block spots for walk-ins, see customers and results, plan |
 | Admin | `/#/admin` | Approve new centers, suspend centers, platform numbers |
 
@@ -27,12 +27,16 @@ Three apps in one codebase:
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
+npm run dev
+# Website (landing, centers, admin):  http://localhost:5173
+# Customer app:                       http://localhost:5173/app.html
 ```
 
-With no `.env` the app runs in **demo mode**: data is kept in the browser (localStorage) and seeded with fictional centers, cars and bookings. Sign in from the demo list on the sign-in page (password for all demo users: `demo`). "Reset demo data" in the top bar restores the seed.
+With no `.env` the app runs in **demo mode**: data is kept in the browser (localStorage) and seeded with fictional centers, cars and bookings. Sign in from the demo list on each product's sign-in page (password for all demo users: `demo`). The admin sign-in is at `/#/admin`. "Reset demo data" in the top bar restores the seed.
 
-`npm run build:demo` builds the demo as one self-contained HTML file in `dist-demo/`.
+`npm run build:demo` builds the demo as two self-contained HTML files in `dist-demo/`: `index.html` and `app.html`.
+
+See `AGENTS.md` for the project rules and tests, and `DB-FOLLOWUPS.md` for what live mode doesn't enforce yet.
 
 ## Connect Supabase (live mode)
 
@@ -61,7 +65,7 @@ With no `.env` the app runs in **demo mode**: data is kept in the browser (local
    ```sql
    update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');
    ```
-7. A center signs up with role "Service center", fills in its profile, and appears to customers once an admin approves it.
+7. A center signs up on the website, fills in its profile, and appears to customers once an admin approves it.
 
 ### How the data is protected
 
