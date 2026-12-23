@@ -5,7 +5,6 @@ import type {
 } from '../types';
 
 export interface DB {
-  session: string | null;
   profiles: (Profile & { email: string; password: string })[];
   centers: Center[];
   packages: ServicePackage[];
@@ -194,5 +193,5 @@ export function buildSeed(): DB {
     { id: 'blk-1', center_id: 'c-elite', day: addDays(T, 1), win: 'morning', slots: 1, reason: 'Phone booking: Mr. Hossam, Passat' },
   ];
 
-  return { session: null, profiles, centers, packages, prices, windows, blocks, cars, bookings, events, extras, records, reviews };
+  return { profiles, centers, packages, prices, windows, blocks, cars, bookings, events, extras, records, reviews };
 }

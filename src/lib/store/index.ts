@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { product } from '../product';
 import { LocalStore } from './local';
 import { SupabaseStore } from './supabase';
 import type { Store } from './types';
@@ -10,7 +11,7 @@ type Subscribable = Store & { subscribe(fn: () => void): () => void };
 
 export const store: Subscribable = url && key && import.meta.env.MODE !== 'demo'
   ? new SupabaseStore(url, key)
-  : new LocalStore();
+  : new LocalStore(product);
 
 /** Runs an async query and re-runs it whenever the store changes. */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {

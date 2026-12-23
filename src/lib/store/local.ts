@@ -4,31 +4,64 @@ import type {
   Booking, BookingFull, BookingStatus, Capacity, Center, Profile, Role, Win,
 } from '../types';
 import { buildSeed, type DB } from './seed';
+import type { Product } from '../product';
 import type { Store } from './types';
 
-const KEY = 'sala7ny-demo-v1';
+/** Raise the version when the seed or its shape changes: browsers with older data start again from the seed. */
+const KEY = 'sala7ny-demo-v2';
 type Listener = () => void;
 
-function load(): DB {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as DB;
-  } catch { /* storage unavailable: fall back to memory */ }
-  return buildSeed();
-}
-
+/**
+ * Tabs share one copy of the data in localStorage, so every public method starts with sync().
+ * No method awaits between sync() and commit(), so read, change and save happen in one step.
+ */
 export class LocalStore implements Store {
   mode = 'demo' as const;
-  private db: DB = load();
+  private db!: DB;
+  private session: string | null = null;
+  private memoryOnly = false; // storage is blocked or full: keep working in this tab
+  private sessionKey: string;
   private listeners = new Set<Listener>();
 
+  /** Each product keeps its own signed-in user, so both can stay open side by side. */
+  constructor(product: Product) {
+    this.sessionKey = `sala7ny-demo-session-${product}`;
+    this.sync();
+    if (typeof window !== 'undefined') {
+      // Fires only for changes made by other tabs. key is null when storage was cleared.
+      window.addEventListener('storage', (e) => { if (e.key === null || e.key === KEY || e.key === this.sessionKey) this.emit(); });
+    }
+  }
+
   subscribe(fn: Listener) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
-  private commit() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.db)); } catch { /* memory only */ }
-    this.listeners.forEach((l) => l());
+  private emit() { this.listeners.forEach((l) => l()); }
+
+  /** Loads the latest data. The first tab to open saves the seed so every tab starts from the same one. */
+  private sync() {
+    if (!this.memoryOnly) {
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(KEY);
+        this.session = localStorage.getItem(this.sessionKey);
+      } catch { this.memoryOnly = true; }
+      try { this.db = raw ? JSON.parse(raw) as DB : buildSeed(); } catch { this.db = buildSeed(); raw = null; }
+      if (!raw) this.save();
+    }
+    if (this.expire()) this.save();
+  }
+  private save() {
+    if (this.memoryOnly) return;
+    try { localStorage.setItem(KEY, JSON.stringify(this.db)); } catch { this.memoryOnly = true; }
+  }
+  private commit() { this.save(); this.emit(); }
+  private setSession(id: string | null) {
+    this.session = id;
+    if (!this.memoryOnly) {
+      try { if (id) localStorage.setItem(this.sessionKey, id); else localStorage.removeItem(this.sessionKey); } catch { this.memoryOnly = true; }
+    }
   }
   private me() {
-    const p = this.db.profiles.find((x) => x.id === this.db.session);
+    const p = this.db.profiles.find((x) => x.id === this.session);
     if (!p) throw new Error('Sign in first');
     return p;
   }
@@ -45,14 +78,18 @@ export class LocalStore implements Store {
   private log(bookingId: string, status: BookingStatus, note: string | null, actor: Role) {
     this.db.events.push({ id: uid(), booking_id: bookingId, status, note, actor, created_at: new Date().toISOString() });
   }
+  /** Returns true only if something expired, so tabs don't keep waking each other. */
   private expire() {
     const now = Date.now();
+    let changed = false;
     for (const b of this.db.bookings) {
       if (b.status === 'requested' && !b.proposed_day && b.expires_at && new Date(b.expires_at).getTime() < now) {
         b.status = 'expired';
         this.log(b.id, 'expired', 'Center did not respond in time', 'admin');
+        changed = true;
       }
     }
+    return changed;
   }
   private full(b: Booking): BookingFull {
     const d = this.db;
@@ -71,21 +108,24 @@ export class LocalStore implements Store {
 
   // ---------- Session ----------
   async currentUser() {
-    const p = this.db.profiles.find((x) => x.id === this.db.session);
+    this.sync();
+    const p = this.db.profiles.find((x) => x.id === this.session);
     return p ? strip(p) : null;
   }
   async signIn(email: string, password: string) {
+    this.sync();
     const p = this.db.profiles.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
     if (!p || p.password !== password) throw new Error('Email or password is wrong');
-    this.db.session = p.id; this.commit();
+    this.setSession(p.id); this.commit();
   }
   async signUp(i: { email: string; password: string; full_name: string; phone: string; role: 'customer' | 'center' }) {
+    this.sync();
     if (this.db.profiles.some((x) => x.email.toLowerCase() === i.email.toLowerCase())) throw new Error('An account with this email already exists');
     const id = uid();
     this.db.profiles.push({ id, email: i.email, password: i.password, full_name: i.full_name, phone: i.phone, role: i.role, no_show_count: 0 });
-    this.db.session = id; this.commit();
+    this.setSession(id); this.commit();
   }
-  async signOut() { this.db.session = null; this.commit(); }
+  async signOut() { this.sync(); this.setSession(null); this.commit(); }
   personas() {
     return [
       { id: 'u-ahmed', label: 'Ahmed – car owner', detail: 'Audi A3 + Skoda Octavia, one service overdue', role: 'customer' as const },
@@ -96,22 +136,25 @@ export class LocalStore implements Store {
       { id: 'u-admin', label: 'Sala7ny team – admin', detail: 'Approve centers, platform numbers', role: 'admin' as const },
     ];
   }
-  async signInAs(id: string) { this.db.session = id; this.commit(); }
-  async updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'phone'>>) { Object.assign(this.me(), patch); this.commit(); }
-  async resetDemo() { const s = this.db.session; this.db = buildSeed(); this.db.session = s; this.commit(); }
+  async signInAs(id: string) { this.sync(); this.setSession(id); this.commit(); }
+  async updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'phone'>>) { this.sync(); Object.assign(this.me(), patch); this.commit(); }
+  async resetDemo() { this.sync(); this.db = buildSeed(); this.commit(); }
 
   // ---------- Centers ----------
   async listCenters(f?: { brandId?: number; area?: string }) {
+    this.sync();
     return this.db.centers.filter((c) => c.status === 'approved'
       && (!f?.brandId || c.brand_ids.includes(f.brandId))
       && (!f?.area || c.area === f.area));
   }
-  async getCenter(id: string) { return this.db.centers.find((c) => c.id === id) ?? null; }
+  async getCenter(id: string) { this.sync(); return this.db.centers.find((c) => c.id === id) ?? null; }
   async myCenter() {
-    const me = this.db.profiles.find((x) => x.id === this.db.session);
+    this.sync();
+    const me = this.db.profiles.find((x) => x.id === this.session);
     return me ? this.db.centers.find((c) => c.owner_id === me.id) ?? null : null;
   }
   async saveCenter(c: Partial<Center> & { name: string; area: string; address: string; phone: string }) {
+    this.sync();
     const me = this.need('center');
     const existing = c.id ? this.ownCenter(c.id) : null;
     if (existing) {
@@ -134,8 +177,9 @@ export class LocalStore implements Store {
     }
     this.commit(); return created;
   }
-  async setCenterBrands(centerId: string, ids: number[]) { this.ownCenter(centerId).brand_ids = ids; this.commit(); }
+  async setCenterBrands(centerId: string, ids: number[]) { this.sync(); this.ownCenter(centerId).brand_ids = ids; this.commit(); }
   async centerReviews(centerId: string) {
+    this.sync();
     return this.db.reviews.filter((r) => r.center_id === centerId)
       .map((r) => ({ ...r, customer_name: this.db.profiles.find((p) => p.id === r.customer_id)?.full_name.split(' ')[0] }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -143,10 +187,12 @@ export class LocalStore implements Store {
 
   // ---------- Packages ----------
   async listPackages(centerId: string) {
+    this.sync();
     return this.db.packages.filter((p) => p.center_id === centerId)
       .map((p) => ({ ...p, prices: this.db.prices.filter((x) => x.package_id === p.id) }));
   }
   async savePackage(p: Parameters<Store['savePackage']>[0]) {
+    this.sync();
     this.ownCenter(p.center_id);
     const ex = p.id ? this.db.packages.find((x) => x.id === p.id) : null;
     if (ex) { Object.assign(ex, p); this.commit(); return ex; }
@@ -154,6 +200,7 @@ export class LocalStore implements Store {
     this.db.packages.push(n); this.commit(); return n;
   }
   async deletePackage(id: string) {
+    this.sync();
     const p = this.db.packages.find((x) => x.id === id); if (!p) return;
     this.ownCenter(p.center_id);
     this.db.packages = this.db.packages.filter((x) => x.id !== id);
@@ -161,6 +208,7 @@ export class LocalStore implements Store {
     this.commit();
   }
   async savePrice(pr: Parameters<Store['savePrice']>[0]) {
+    this.sync();
     const p = this.db.packages.find((x) => x.id === pr.package_id); if (!p) throw new Error('Service not found');
     this.ownCenter(p.center_id);
     if (pr.price_egp <= 0) throw new Error('Enter a price above 0');
@@ -170,6 +218,7 @@ export class LocalStore implements Store {
     this.commit();
   }
   async deletePrice(packageId: string, modelId: number) {
+    this.sync();
     const p = this.db.packages.find((x) => x.id === packageId); if (!p) return;
     this.ownCenter(p.center_id);
     this.db.prices = this.db.prices.filter((x) => !(x.package_id === packageId && x.car_model_id === modelId));
@@ -177,8 +226,9 @@ export class LocalStore implements Store {
   }
 
   // ---------- Capacity ----------
-  async listWindows(centerId: string) { return this.db.windows.filter((w) => w.center_id === centerId); }
+  async listWindows(centerId: string) { this.sync(); return this.db.windows.filter((w) => w.center_id === centerId); }
   async saveWindow(w: Parameters<Store['saveWindow']>[0]) {
+    this.sync();
     this.ownCenter(w.center_id);
     const ex = this.db.windows.find((x) => x.center_id === w.center_id && x.weekday === w.weekday && x.win === w.win);
     if (ex) ex.slots = Math.max(0, w.slots); else this.db.windows.push(w);
@@ -192,19 +242,22 @@ export class LocalStore implements Store {
       + this.db.blocks.filter((b) => b.center_id === centerId && b.day === day && b.win === win).reduce((s, b) => s + b.slots, 0);
     return { total, used, free: Math.max(total - used, 0) };
   }
-  async capacity(centerId: string, day: string, win: Win) { this.expire(); return this.capacitySync(centerId, day, win); }
+  async capacity(centerId: string, day: string, win: Win) { this.sync(); return this.capacitySync(centerId, day, win); }
   async listBlocks(centerId: string, from: string, to: string) {
+    this.sync();
     return this.db.blocks.filter((b) => b.center_id === centerId && b.day >= from && b.day <= to);
   }
-  async addBlock(b: Parameters<Store['addBlock']>[0]) { this.ownCenter(b.center_id); this.db.blocks.push({ ...b, id: uid() }); this.commit(); }
+  async addBlock(b: Parameters<Store['addBlock']>[0]) { this.sync(); this.ownCenter(b.center_id); this.db.blocks.push({ ...b, id: uid() }); this.commit(); }
   async removeBlock(id: string) {
+    this.sync();
     const b = this.db.blocks.find((x) => x.id === id); if (!b) return;
     this.ownCenter(b.center_id); this.db.blocks = this.db.blocks.filter((x) => x.id !== id); this.commit();
   }
 
   // ---------- Cars ----------
-  async myCars() { const me = this.me(); return this.db.cars.filter((c) => c.owner_id === me.id); }
+  async myCars() { this.sync(); const me = this.me(); return this.db.cars.filter((c) => c.owner_id === me.id); }
   async saveCar(c: Parameters<Store['saveCar']>[0]) {
+    this.sync();
     const me = this.me();
     if (!modelById(c.car_model_id)) throw new Error('Pick a model from the list');
     const ex = c.id ? this.db.cars.find((x) => x.id === c.id && x.owner_id === me.id) : null;
@@ -213,14 +266,16 @@ export class LocalStore implements Store {
     this.db.cars.push(n); this.commit(); return n;
   }
   async deleteCar(id: string) {
+    this.sync();
     const me = this.me();
     if (this.db.bookings.some((b) => b.car_id === id && ['requested', 'confirmed', 'arrived', 'in_progress'].includes(b.status))) {
       throw new Error('This car has an open booking. Cancel it first');
     }
     this.db.cars = this.db.cars.filter((c) => !(c.id === id && c.owner_id === me.id)); this.commit();
   }
-  async carRecords(ids: string[]) { return this.db.records.filter((r) => ids.includes(r.car_id)); }
+  async carRecords(ids: string[]) { this.sync(); return this.db.records.filter((r) => ids.includes(r.car_id)); }
   async addManualRecord(r: Parameters<Store['addManualRecord']>[0]) {
+    this.sync();
     const me = this.me();
     if (!this.db.cars.some((c) => c.id === r.car_id && c.owner_id === me.id)) throw new Error('Not your car');
     this.db.records.push({ ...r, id: uid(), verified: false, booking_id: null, center_id: null });
@@ -229,6 +284,7 @@ export class LocalStore implements Store {
 
   // ---------- Bookings: customer ----------
   async createBooking(nb: Parameters<Store['createBooking']>[0]) {
+    this.sync();
     const me = this.need('customer');
     const car = this.db.cars.find((c) => c.id === nb.car_id && c.owner_id === me.id);
     if (!car) throw new Error('This car is not in your garage');
@@ -253,13 +309,13 @@ export class LocalStore implements Store {
     this.commit(); return id;
   }
   async myBookings() {
-    this.expire();
+    this.sync();
     const me = this.me();
     return this.db.bookings.filter((b) => b.customer_id === me.id).map((b) => this.full(b))
       .sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at));
   }
   async getBooking(id: string) {
-    this.expire();
+    this.sync();
     const me = this.me();
     const b = this.db.bookings.find((x) => x.id === id);
     if (!b) return null;
@@ -274,17 +330,20 @@ export class LocalStore implements Store {
     return b;
   }
   async cancelBooking(id: string, reason?: string) {
+    this.sync();
     const b = this.mine(id);
     if (!['requested', 'confirmed'].includes(b.status)) throw new Error('This booking can no longer be cancelled');
     b.status = 'cancelled'; b.updated_at = new Date().toISOString();
     this.log(id, 'cancelled', reason ?? null, 'customer'); this.commit();
   }
   async confirmAttendance(id: string) {
+    this.sync();
     const b = this.mine(id);
     if (b.status !== 'confirmed') throw new Error('Only confirmed bookings can be confirmed');
     b.customer_confirmed = true; this.commit();
   }
   async acceptProposal(id: string) {
+    this.sync();
     const b = this.mine(id);
     if (b.status !== 'requested' || !b.proposed_day || !b.proposed_win) throw new Error('There is no new time to accept');
     b.day = b.proposed_day; b.win = b.proposed_win; b.proposed_day = null; b.proposed_win = null;
@@ -292,6 +351,7 @@ export class LocalStore implements Store {
     this.log(id, 'confirmed', 'Customer accepted the new time', 'customer'); this.commit();
   }
   async decideExtra(extraId: string, approve: boolean) {
+    this.sync();
     const x = this.db.extras.find((e) => e.id === extraId);
     if (!x) throw new Error('Request not found');
     this.mine(x.booking_id);
@@ -299,6 +359,7 @@ export class LocalStore implements Store {
     x.status = approve ? 'approved' : 'declined'; x.decided_at = new Date().toISOString(); this.commit();
   }
   async addReview(bookingId: string, rating: number, comment?: string) {
+    this.sync();
     const b = this.mine(bookingId);
     if (b.status !== 'completed') throw new Error('You can review a center after a completed visit');
     const ex = this.db.reviews.find((r) => r.booking_id === bookingId);
@@ -312,7 +373,7 @@ export class LocalStore implements Store {
 
   // ---------- Bookings: center ----------
   async centerBookings(centerId: string, from?: string, to?: string) {
-    this.expire();
+    this.sync();
     this.ownCenter(centerId);
     return this.db.bookings.filter((b) => b.center_id === centerId && (!from || b.day >= from) && (!to || b.day <= to))
       .map((b) => this.full(b)).sort((a, b) => a.day.localeCompare(b.day));
@@ -324,7 +385,7 @@ export class LocalStore implements Store {
     return b;
   }
   async centerRespond(id: string, action: 'accept' | 'reject' | 'propose', day?: string, win?: Win, note?: string) {
-    this.expire();
+    this.sync();
     const b = this.theirs(id);
     if (b.status !== 'requested') throw new Error('This request was already answered or expired');
     if (action === 'accept') { b.status = 'confirmed'; b.expires_at = null; b.center_note = note ?? null; this.log(id, 'confirmed', note ?? null, 'center'); }
@@ -337,6 +398,7 @@ export class LocalStore implements Store {
     b.updated_at = new Date().toISOString(); this.commit();
   }
   async advanceBooking(id: string, status: 'arrived' | 'in_progress' | 'no_show', note?: string) {
+    this.sync();
     const b = this.theirs(id);
     const ok = (b.status === 'confirmed' && (status === 'arrived' || status === 'no_show')) || (b.status === 'arrived' && status === 'in_progress');
     if (!ok) throw new Error(`Cannot move a ${b.status} booking to ${status}`);
@@ -348,6 +410,7 @@ export class LocalStore implements Store {
     this.commit();
   }
   async requestExtra(bookingId: string, description: string, price: number) {
+    this.sync();
     const b = this.theirs(bookingId);
     if (!['arrived', 'in_progress'].includes(b.status)) throw new Error('Booking not in service');
     if (!description.trim() || price <= 0) throw new Error('Describe the work and enter a price');
@@ -355,6 +418,7 @@ export class LocalStore implements Store {
     this.commit();
   }
   async completeBooking(id: string, i: Parameters<Store['completeBooking']>[1]) {
+    this.sync();
     const b = this.theirs(id);
     if (!['arrived', 'in_progress'].includes(b.status)) throw new Error('Start the service before completing it');
     if (this.db.extras.some((x) => x.booking_id === id && x.status === 'pending')) throw new Error('Wait for the customer to answer the extra-work request');
@@ -370,6 +434,7 @@ export class LocalStore implements Store {
     this.commit();
   }
   async centerCustomers(centerId: string) {
+    this.sync();
     this.ownCenter(centerId);
     const bs = this.db.bookings.filter((b) => b.center_id === centerId);
     const ids = [...new Set(bs.map((b) => b.customer_id))];
@@ -382,12 +447,14 @@ export class LocalStore implements Store {
   }
 
   // ---------- Admin ----------
-  async allCenters() { this.need('admin'); const o = { pending: 0, approved: 1, suspended: 2, rejected: 3 }; return [...this.db.centers].sort((a, b) => o[a.status] - o[b.status] || b.created_at.localeCompare(a.created_at)); }
+  async allCenters() { this.sync(); this.need('admin'); const o = { pending: 0, approved: 1, suspended: 2, rejected: 3 }; return [...this.db.centers].sort((a, b) => o[a.status] - o[b.status] || b.created_at.localeCompare(a.created_at)); }
   async setCenterStatus(id: string, status: Center['status']) {
+    this.sync();
     this.need('admin');
     const c = this.db.centers.find((x) => x.id === id); if (c) c.status = status; this.commit();
   }
   async platformStats() {
+    this.sync();
     this.need('admin');
     const b = this.db.bookings;
     return { centers: this.db.centers.filter((c) => c.status === 'approved').length,
