@@ -23,14 +23,17 @@ function load(dir, page) {
   return seen;
 }
 
+// Translation keys are matched with their quotes: a bare c.week would also match minified code like c.weekday.
+const has = (text, mark) => text.includes(mark.includes('.') ? `"${mark}"` : mark);
+
 let bad = 0;
 for (const dir of ['dist', 'dist-demo'].filter((d) => fs.existsSync(d))) {
   for (const page of Object.keys(MARKS)) {
     const files = load(dir, page);
     const text = [...files.values()].join('\n');
     const other = Object.keys(MARKS).find((p) => p !== page);
-    const missing = MARKS[page].filter((x) => !text.includes(x));
-    const leaked = MARKS[other].filter((x) => text.includes(x));
+    const missing = MARKS[page].filter((x) => !has(text, x));
+    const leaked = MARKS[other].filter((x) => has(text, x));
     bad += missing.length + leaked.length;
     console.log(`${dir}/${page}: ${files.size} files, own pages ${MARKS[page].length - missing.length}/${MARKS[page].length}, other product's pages ${leaked.length}`
       + (missing.length ? ` MISSING ${missing}` : '') + (leaked.length ? ` LEAKED ${leaked}` : ''));
