@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
-import { DemoBar, LangToggle, PillLink, useAuth } from '../../App';
+import { DemoBar, LangToggle, PillLink, useAuth } from '../../components/shell';
 import { Screen, m } from '../../components/motion';
 import { Icon, Loading, Logo, Mono } from '../../components/ui';
 import { useI18n } from '../../lib/i18n';

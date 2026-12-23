@@ -8,7 +8,7 @@ import { carLabel, daysBetween, km, nextDue, today } from '../../lib/logic';
 import { useDueText } from '../../components/Due';
 import { store, useAction, useQuery } from '../../lib/store';
 import type { Car, ServiceRecord } from '../../lib/types';
-import { useAuth } from '../../App';
+import { useAuth } from '../../components/shell';
 
 function usedShare(car: Car, d: ReturnType<typeof nextDue>) {
   const r = d.record; if (!r) return null;

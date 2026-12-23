@@ -95,6 +95,7 @@ export const en = {
   'rec.nextDate': 'Next service date',
   'rec.nextKm': 'Next service at (km)',
   'egp.month': '{fee} / month',
+  'auth.sub.customer': 'Your car, its prices and its service book in one place.',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -193,4 +194,5 @@ export const ar: Record<keyof typeof en, string> = {
   'rec.nextDate': 'ميعاد الصيانة الجاية',
   'rec.nextKm': 'الصيانة الجاية عند (كم)',
   'egp.month': '{fee} / شهر',
+  'auth.sub.customer': 'عربيتك، أسعارها، ودفتر صيانتها في مكان واحد.',
 };

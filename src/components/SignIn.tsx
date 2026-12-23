@@ -1,36 +1,32 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence } from 'motion/react';
-import { DemoBar, LangToggle, homeFor } from '../App';
-import { Err, Field, Icon, Logo } from '../components/ui';
-import { m, spring } from '../components/motion';
+import { m, spring } from './motion';
+import { DemoBar, LangToggle } from './shell';
+import { Err, Field, Icon, Logo } from './ui';
 import { useI18n } from '../lib/i18n';
+import { appUrl } from '../lib/product';
 import { store, useAction } from '../lib/store';
+import type { Role } from '../lib/types';
 
-export default function SignIn() {
+/** One form for both products. The product decides the role, so nobody picks one. Admins can only sign in. */
+export default function SignIn({ role }: { role: Role }) {
   const { t, lang } = useI18n();
   const ar = lang === 'ar';
-  const nav = useNavigate();
   const [params] = useSearchParams();
   const [mode, setMode] = useState<'in' | 'up'>(params.get('as') === 'center' ? 'up' : 'in');
-  const [role, setRole] = useState<'customer' | 'center'>(params.get('as') === 'center' ? 'center' : 'customer');
   const [form, setForm] = useState({ email: '', password: '', full_name: '', phone: '' });
   const { busy, error, run } = useAction();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
-  const go = async () => {
-    const u = await store.currentUser();
-    nav(homeFor(u?.role), { replace: true });
-  };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     void run(async () => {
       if (mode === 'in') await store.signIn(form.email, form.password);
-      else await store.signUp({ ...form, role });
-      await go();
+      else if (role !== 'admin') await store.signUp({ ...form, role });
     });
   };
-  const personas = store.personas();
+  const personas = store.personas().filter((p) => p.role === role);
   const icon = (r: string) => (r === 'center' ? 'wrench' : r === 'admin' ? 'shield' : 'car') as 'wrench' | 'shield' | 'car';
 
   return (
@@ -42,14 +38,14 @@ export default function SignIn() {
         </header>
         <div className="band-in" style={{ paddingTop: 8, paddingBottom: 96 }}>
           <h1 style={{ fontSize: 'clamp(1.8rem, 1.3rem + 2vw, 2.6rem)' }}>{mode === 'in' ? (ar ? 'أهلًا بيك تاني' : 'Welcome back') : t('auth.create')}</h1>
-          <p className="lede" style={{ marginTop: 8 }}>{ar ? 'عربيتك، أسعارها، ودفتر صيانتها في مكان واحد.' : 'Your car, its prices and its service book in one place.'}</p>
+          <p className="lede" style={{ marginTop: 8 }}>{role === 'customer' ? t('auth.sub.customer') : role === 'center' ? t('auth.sub.center') : t('auth.sub.admin')}</p>
         </div>
       </div>
 
       <main className="page" style={{ marginTop: -72, position: 'relative', zIndex: 2, paddingTop: 0, display: 'grid', gridTemplateColumns: personas.length ? 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' : 'minmax(0, 480px)', gap: 24, alignItems: 'start' }}>
         <m.form className="panel panel-pad stack" onSubmit={submit} style={{ '--gap': '16px', padding: 26 } as React.CSSProperties}
           initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="chips" role="tablist" style={{ background: 'var(--paper)', padding: 4, borderRadius: 999, gap: 0 }}>
+          {role !== 'admin' && <div className="chips" role="tablist" style={{ background: 'var(--paper)', padding: 4, borderRadius: 999, gap: 0 }}>
             {(['in', 'up'] as const).map((md) => (
               <button key={md} type="button" role="tab" aria-selected={mode === md} className="chip" aria-pressed={mode === md}
                 style={{ flex: 1, justifyContent: 'center', border: 0, background: 'transparent' }} onClick={() => setMode(md)}>
@@ -57,21 +53,12 @@ export default function SignIn() {
                 {md === 'in' ? t('signin') : t('auth.create')}
               </button>
             ))}
-          </div>
+          </div>}
 
           <AnimatePresence initial={false}>
             {mode === 'up' && (
               <m.div key="up" className="stack" style={{ '--gap': '16px', overflow: 'hidden' } as React.CSSProperties}
                 initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
-                <div className="choices" role="group" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                  {(['customer', 'center'] as const).map((r) => (
-                    <button type="button" key={r} className="choice" aria-pressed={role === r} onClick={() => setRole(r)} style={{ alignItems: 'flex-start', gap: 8 }}>
-                      <Icon name={r === 'customer' ? 'car' : 'wrench'} size={24} style={{ color: role === r ? 'var(--orange)' : 'var(--muted)' }} />
-                      <span className="strong">{t(r === 'customer' ? 'auth.as.customer' : 'auth.as.center')}</span>
-                      {role === r && <m.span className="tick" layoutId="role-tick" transition={spring}><Icon name="check" size={14} strokeWidth={3} /></m.span>}
-                    </button>
-                  ))}
-                </div>
                 <div className="grid-2">
                   <Field label={t('auth.name')}><input className="input" required value={form.full_name} onChange={set('full_name')} autoComplete="name" /></Field>
                   <Field label={t('auth.phone')}><input className="input" required value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" /></Field>
@@ -85,9 +72,10 @@ export default function SignIn() {
           </Field>
           <Err msg={error} />
           <button className="btn btn-primary btn-block" disabled={busy}>{mode === 'in' ? t('signin') : t('auth.create')}</button>
-          <button type="button" className="btn btn-quiet btn-block" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+          {role !== 'admin' && <button type="button" className="btn btn-quiet btn-block" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
             {mode === 'in' ? t('auth.new') : t('auth.have')}
-          </button>
+          </button>}
+          {role === 'center' && <a className="small muted" style={{ textAlign: 'center' }} href={appUrl()}>{t('auth.toApp')}</a>}
         </m.form>
 
         {personas.length > 0 && (
@@ -100,7 +88,7 @@ export default function SignIn() {
             <div className="list" style={{ boxShadow: 'none', border: '1.5px solid var(--line)' }}>
               {personas.map((p) => (
                 <button key={p.id} className="item item-link" style={{ width: '100%', border: 0, background: 'none', cursor: 'pointer', textAlign: 'start' }}
-                  onClick={() => run(async () => { await store.signInAs(p.id); await go(); })}>
+                  onClick={() => run(() => store.signInAs(p.id))}>
                   <span style={{ width: 42, height: 42, borderRadius: 14, background: p.role === 'center' ? 'var(--orange-soft)' : p.role === 'admin' ? 'var(--stamp-soft)' : 'var(--ink-soft)', color: p.role === 'center' ? 'var(--orange-ink)' : p.role === 'admin' ? 'var(--stamp)' : 'var(--night-3)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
                     <Icon name={icon(p.role)} size={20} />
                   </span>

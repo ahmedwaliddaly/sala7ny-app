@@ -25,7 +25,6 @@ export const en = {
   'home.s4': 'After the visit, it is stamped in your service book and your next reminder is set.',
   'home.centers.t': 'For service centers',
   'home.centers.d': 'Keep your customers coming back. Requests, reminders, prices and history in one dashboard, from 800 EGP a month after a free 3-month trial.',
-  'auth.as.center': 'I run a service center',
   'c.requests': 'Requests to answer',
   'c.requests.none': 'No requests waiting.',
   'c.accept': 'Accept',
@@ -108,6 +107,8 @@ export const en = {
   'c.f.saved': 'Saved',
   'c.rejected': 'Sala7ny could not approve your center. Check your details and phone us so we can review it again.',
   'c.suspended': 'Your center is paused and hidden from customers. Contact Sala7ny to turn it back on.',
+  'auth.sub.center': 'Your requests, prices and schedule in one place.',
+  'auth.toApp': 'Own a car? Open the customer app',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -136,7 +137,6 @@ export const ar: Record<keyof typeof en, string> = {
   'home.s4': 'بعد الزيارة بتتختم في دفتر الصيانة وبيتحدد ميعاد التذكير الجاي.',
   'home.centers.t': 'لمراكز الصيانة',
   'home.centers.d': 'خلي عملاءك يرجعولك. الطلبات والتذكيرات والأسعار والسجل في لوحة واحدة، بـ 800 جنيه في الشهر بعد 3 شهور مجانًا.',
-  'auth.as.center': 'عندي مركز صيانة',
   'c.requests': 'طلبات محتاجة رد',
   'c.requests.none': 'مفيش طلبات مستنية.',
   'c.accept': 'قبول',
@@ -219,4 +219,6 @@ export const ar: Record<keyof typeof en, string> = {
   'c.f.saved': 'اتحفظ',
   'c.rejected': 'صلّحني مقدرش يوافق على مركزك. راجع بياناتك وكلمنا علشان نراجعها تاني.',
   'c.suspended': 'مركزك متوقف ومش ظاهر للعملاء. كلّم صلّحني علشان نرجّعه.',
+  'auth.sub.center': 'طلباتك وأسعارك وجدولك في مكان واحد.',
+  'auth.toApp': 'عندك عربية؟ افتح تطبيق العملاء',
 };

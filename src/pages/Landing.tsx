@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { DemoBar, LangToggle, homeFor, useAuth } from '../App';
+import { DemoBar, LangToggle, useAuth } from '../components/shell';
 import { Icon, Logo, Ring, Stamp, type IconName } from '../components/ui';
 import { Rise, Stagger, m, spring } from '../components/motion';
 import { useI18n } from '../lib/i18n';
 import { egp } from '../lib/logic';
+import { appUrl } from '../lib/product';
 
 function PhoneDemo() {
   const { lang } = useI18n();
@@ -68,7 +69,9 @@ export default function Landing() {
             <span className="grow" />
             <LangToggle light />
             {user
-              ? <Link className="btn btn-glass btn-sm" to={homeFor(user.role)}>{user.full_name.split(' ')[0]}</Link>
+              ? user.role === 'customer'
+                ? <a className="btn btn-glass btn-sm" href={appUrl()}>{user.full_name.split(' ')[0]}</a>
+                : <Link className="btn btn-glass btn-sm" to={`/${user.role}`}>{user.full_name.split(' ')[0]}</Link>
               : <Link className="btn btn-glass btn-sm" to="/signin">{t('signin')}</Link>}
           </div>
         </header>
@@ -79,7 +82,7 @@ export default function Landing() {
               <Rise><p className="lede">{t('home.sub')}</p></Rise>
               <Rise>
                 <div className="row" style={{ marginTop: 30 }}>
-                  <Link className="btn btn-primary" to={user ? homeFor(user.role) : '/signin'}>{t('home.cta')}</Link>
+                  <a className="btn btn-primary" href={appUrl()}>{t('home.cta')}</a>
                   <Link className="btn btn-glass" to="/signin?as=center">{t('home.center')}</Link>
                 </div>
               </Rise>

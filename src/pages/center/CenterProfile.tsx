@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Err, Field } from '../../components/ui';
-import { useAuth } from '../../App';
+import { useAuth } from '../../components/shell';
 import { dayName, useI18n } from '../../lib/i18n';
 import { AREAS, BRANDS } from '../../lib/logic';
 import { store, useAction, useQuery } from '../../lib/store';

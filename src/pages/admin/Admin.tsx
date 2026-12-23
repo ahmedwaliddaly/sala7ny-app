@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { CountUp, Rise, Stagger } from '../../components/motion';
-import { DemoBar, LangToggle } from '../../App';
+import { DemoBar, LangToggle } from '../../components/shell';
 import { Loading, Logo } from '../../components/ui';
 import { fmtDay, useI18n } from '../../lib/i18n';
 import { brandById } from '../../lib/logic';

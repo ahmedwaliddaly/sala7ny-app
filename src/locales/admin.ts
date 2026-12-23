@@ -13,6 +13,7 @@ export const en = {
   'a.st.rejected': 'Rejected',
   'a.st.suspended': 'Suspended',
   'a.pending': 'Waiting for approval',
+  'auth.sub.admin': 'For the Sala7ny team.',
 } as const;
 
 export const ar: Record<keyof typeof en, string> = {
@@ -29,4 +30,5 @@ export const ar: Record<keyof typeof en, string> = {
   'a.st.rejected': 'مرفوض',
   'a.st.suspended': 'موقوف',
   'a.pending': 'مستني الموافقة',
+  'auth.sub.admin': 'لفريق صلّحني.',
 };
