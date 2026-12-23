@@ -87,10 +87,13 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function Err({ msg }: { msg: string | null | undefined }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  // In a dialog the message can land below the visible part, most often on phones.
+  useEffect(() => { if (msg && ref.current?.closest('.modal-body')) ref.current.scrollIntoView({ block: 'nearest' }); }, [msg]);
   return (
     <AnimatePresence initial={false}>
       {msg && (
-        <m.p key="err" className="error" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
+        <m.p ref={ref} key="err" className="error" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
           {msg}
         </m.p>
       )}
