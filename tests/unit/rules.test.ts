@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cairoNow, completionError, hasOpenBooking, mobileToSave, nameToSave, nextServiceKm, normalizeMobile, slotError, today, windowEnded, windowStillOpen, windowTimes,
+  cairoNow, completionError, hasOpenBooking, mobileToSave, nameToSave, nextServiceKm, normalizeMobile, slotError, today, windowEnd, windowStillOpen, windowTimes,
 } from '../../src/lib/logic';
 import type { Booking } from '../../src/lib/types';
 
@@ -38,7 +38,7 @@ describe('windows', () => {
     ['morning', '12:59', false], ['morning', '13:00', true],
     ['afternoon', '17:59', false], ['afternoon', '18:00', true],
     ['dropoff', '18:59', false], ['dropoff', '19:00', true],
-  ] as const)('%s today at %s: ended=%s', (win, time, ended) => expect(windowEnded({ day: D, win }, hours, at(time))).toBe(ended));
+  ] as const)('%s today at %s: ended=%s', (win, time, ended) => expect(at(time) >= windowEnd({ day: D, win }, hours)).toBe(ended));
   it('explains why a slot is refused', () => {
     expect(slotError({ day: '2026-12-22', win: 'morning' }, hours, 3, at('08:00'))).toMatch('today or a later day');
     expect(slotError({ day: D, win: 'morning' }, hours, 3, at('09:00'))).toMatch('already started');

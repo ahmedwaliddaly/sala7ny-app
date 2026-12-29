@@ -1,105 +1,137 @@
+import { useState } from 'react';
 import { fmtDay, useI18n, winKey } from '../../lib/i18n';
-import { WINDOWS, addDays, needsCenterReply, today } from '../../lib/logic';
+import { WINDOWS, addDays, daysBetween, needsCenterReply, num, today } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
 import { AnimatePresence } from 'motion/react';
-import { Empty, Icon, Loading } from '../../components/ui';
-import { CountUp, Rise, Stagger, m } from '../../components/motion';
-import { useCenter } from './CenterLayout';
-import { BlockSpot, BookingLine, Meter, RequestItem } from './shared';
+import { Err, Icon, LoadError, Loading } from '../../components/ui';
+import { Figure, Rise, Stagger, m } from '../../components/motion';
+import { useCenter, useCenterBookings } from './CenterLayout';
+import { BlockSpot, BookingLine, Meter, PendingProposal, ProposalDialog, RequestItem, VisitActions } from './shared';
 
 export default function Today() {
   const c = useCenter();
   const { t, lang } = useI18n();
   const T = today();
-  const all = useQuery(() => store.centerBookings(c.id, T, addDays(T, 30)), [c.id]);
+  const all = useCenterBookings();
+  const [proposalId, setProposalId] = useState<string | null>(null);
   const caps = useQuery(async () => {
-    const r = await Promise.all(WINDOWS.map(async (w) => [w, await store.capacity(c.id, T, w)] as const));
-    const blocks = await store.listBlocks(c.id, T, T);
-    return { caps: Object.fromEntries(r), blocks };
-  }, [c.id]);
+    const [spots, blocks] = await Promise.all([store.freeSpots(c.id, T, T), store.listBlocks(c.id, T, T)]);
+    return { caps: spots[T], blocks };
+  }, [c.id, T], { refresh: true });
 
   if (all.loading) return <div className="page"><Loading /></div>;
+  if (all.error && !all.data) return <div className="page"><LoadError msg={all.error} retry={all.retry} /></div>;
   const bs = all.data ?? [];
-  const requests = bs.filter(needsCenterReply).sort((a, b) => (a.expires_at ?? '').localeCompare(b.expires_at ?? ''));
+  const proposal = bs.find((b) => b.id === proposalId);
+  const requests = bs.filter(needsCenterReply).sort((a, b) => (a.expires_at ?? 'z').localeCompare(b.expires_at ?? 'z'));
+  const pastVisits = bs.filter((b) => b.status === 'confirmed' && b.day < T).sort((a, b) => a.day.localeCompare(b.day));
   const waitingCustomer = bs.filter((b) => b.status === 'requested' && b.proposed_day);
-  const inShop = bs.filter((b) => b.status === 'arrived' || b.status === 'in_progress');
+  const inShop = bs.filter((b) => b.status === 'arrived' || b.status === 'in_progress').map((b) => {
+    const arrival = b.events.find((e) => e.status === 'arrived');
+    const since = arrival ? today(new Date(arrival.created_at)) : b.day;
+    return { b, days: daysBetween(since, T) };
+  }).sort((a, b) => b.days - a.days);
   const todays = bs.filter((b) => b.day === T && b.status === 'confirmed');
   const tomorrow = bs.filter((b) => b.day === addDays(T, 1) && b.status === 'confirmed');
-  const freeToday = WINDOWS.reduce((n, w) => n + Math.max(0, (caps.data?.caps[w]?.total ?? 0) - (caps.data?.caps[w]?.used ?? 0)), 0);
+  const free = caps.data?.caps;
+  const freeToday = free && WINDOWS.reduce((n, w) => n + free[w].free, 0); // unknown until it loads, never 0
 
   return (
-    <div className="page stack" style={{ '--gap': '32px' } as React.CSSProperties}>
-      <div className="spread">
-        <div className="stack" style={{ '--gap': '4px' } as React.CSSProperties}>
-          <span className="muted">{lang === 'ar' ? 'لوحة المركز' : 'Center dashboard'}</span>
-          <h1>{t('c.today', { date: fmtDay(T, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</h1>
+    <div className="page stack today">
+      <header className="spread">
+        <div>
+          <h1>{t('nav.today')}</h1>
+          <p className="muted small">{fmtDay(T, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         <BlockSpot centerId={c.id} />
-      </div>
+      </header>
+      <Err msg={all.error} />
 
-      <Stagger className="figures">
-        {[
-          { n: requests.length, l: t('c.requests'), icon: 'bell' as const, hot: requests.length > 0 },
-          { n: todays.length, l: lang === 'ar' ? 'حجوزات النهارده' : 'Booked today', icon: 'calendar' as const },
-          { n: inShop.length, l: t('c.inService'), icon: 'wrench' as const },
-          { n: freeToday, l: lang === 'ar' ? 'أماكن فاضية النهارده' : 'Free spots today', icon: 'gauge' as const },
-        ].map((k) => (
-          <Rise key={k.l} style={k.hot ? { background: 'var(--night)', color: '#fff' } : undefined}>
-            <div className="spread" style={{ alignItems: 'flex-start' }}>
-              <b style={k.hot ? { color: 'var(--orange-hot)' } : undefined}><CountUp value={k.n} /></b>
-              <span style={{ width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: k.hot ? 'rgba(255,255,255,.1)' : 'var(--ink-soft)', color: k.hot ? 'var(--orange-hot)' : 'var(--night-3)' }}><Icon name={k.icon} size={19} /></span>
-            </div>
-            <span className="small" style={{ color: k.hot ? '#C9C7E8' : 'var(--muted)' }}>{k.l}</span>
-          </Rise>
-        ))}
-      </Stagger>
-
-      <section aria-labelledby="req-h" className="stack" style={{ '--gap': '10px' } as React.CSSProperties}>
-        <h2 id="req-h">{t('c.requests')}</h2>
-        {requests.length === 0 ? <div className="panel"><Empty icon="check" text={t('c.requests.none')} /></div> : (
-          <div className="stack" style={{ '--gap': '12px' } as React.CSSProperties}>
+      <div className={`today-work ${!requests.length && !pastVisits.length ? 'caught-up' : ''}`}>
+        <div className="today-column">
+          <section aria-labelledby="req-h" className="stack">
+            <h2 id="req-h">{t('c.requests')} <span className="small muted">({num(requests.length, lang)})</span></h2>
+            {!requests.length && <p className="small due-ok request-time"><Icon name="check" size={17} />{t('c.requests.none')}</p>}
             <AnimatePresence initial={false}>
               {requests.map((b) => (
-                <m.div key={b.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40, transition: { duration: 0.2 } }}>
-                  <RequestItem b={b} center={c} />
+                <m.div key={b.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                  <RequestItem b={b} onPropose={() => setProposalId(b.id)} />
                 </m.div>
               ))}
             </AnimatePresence>
-          </div>
-        )}
-        {waitingCustomer.length > 0 && (
-          <p className="small muted">{lang === 'ar' ? `${waitingCustomer.length} مستنيين رد العميل على ميعاد اقترحته` : `${waitingCustomer.length} waiting for the customer to accept a time you suggested`}</p>
-        )}
-      </section>
+          </section>
 
-      <section className="stack" style={{ '--gap': '10px' } as React.CSSProperties}>
+          {pastVisits.length > 0 && (
+            <section className="stack past-visits">
+              <h2>{t('c.toClose')} <span className="small muted">({num(pastVisits.length, lang)})</span></h2>
+              <div className="list ruled">
+                {pastVisits.map((b) => (
+                  <div key={b.id}>
+                    <BookingLine b={b} showDay />
+                    <div className="row"><VisitActions b={b} center={c} /></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {waitingCustomer.length > 0 && (
+            <section className="stack waiting-requests">
+              <h2>{t('c.waiting')}</h2>
+              {waitingCustomer.map((b) => <PendingProposal key={b.id} b={b} showCar onPropose={() => setProposalId(b.id)} />)}
+            </section>
+          )}
+        </div>
+        <div className="today-column">
+          {inShop.length > 0 && (
+            <section className="stack">
+              <h2>{t('c.inService')}</h2>
+              <div className="list">{inShop.map(({ b, days }) => <BookingLine key={b.id} b={b} daysInShop={days} />)}</div>
+            </section>
+          )}
+          <section className="stack">
+            <h2>{t('c.todayConfirmed')}</h2>
+            {todays.length > 0
+              ? <div className="list">{todays.map((b) => <BookingLine key={b.id} b={b} showDay />)}</div>
+              : <p className="muted">{t('c.noToday')}</p>}
+          </section>
+        </div>
+      </div>
+      {proposal && <ProposalDialog b={proposal} center={c} onClose={() => setProposalId(null)} />}
+      {tomorrow.length > 0 && (
+        <section className="stack">
+          <h2>{t('c.tomorrow')}</h2>
+          <div className="list">{tomorrow.map((b) => <BookingLine key={b.id} b={b} showDay />)}</div>
+        </section>
+      )}
+
+      <Stagger className="figures today-stats">
+        {[
+          { n: requests.length, l: t('c.requests'), icon: 'bell' as const },
+          { n: todays.length, l: t('c.todayConfirmed'), icon: 'calendar' as const },
+          { n: inShop.length, l: t('c.inService'), icon: 'wrench' as const },
+          { n: freeToday, l: t('c.freeToday'), icon: 'gauge' as const },
+        ].map((k) => (
+          <Rise key={k.icon}>
+            <div className="spread"><b>{k.n === undefined ? '—' : <Figure value={k.n} />}</b><Icon name={k.icon} size={19} /></div>
+            <span className="small muted">{k.l}</span>
+          </Rise>
+        ))}
+      </Stagger>
+      <section className="stack">
         <h2>{t('c.capacityToday')}</h2>
-        <div className="figures">
+        {caps.error && (caps.data ? <Err msg={caps.error} /> : <LoadError msg={caps.error} retry={caps.retry} />)}
+        {(caps.data || !caps.error) && <div className="figures">
           {WINDOWS.map((w) => {
             const k = caps.data?.caps[w];
             const blocked = (caps.data?.blocks ?? []).filter((b) => b.win === w).reduce((s, b) => s + b.slots, 0);
             return (
-              <div key={w} className="stack" style={{ '--gap': '6px' } as React.CSSProperties}>
+              <div key={w} className="stack">
                 <span className="strong">{t(winKey(w))}</span>
                 {k ? <><Meter used={k.used} total={k.total} blocked={blocked} /><span className="small muted">{t('c.used', { used: k.used, total: k.total })}</span></> : <span className="muted">…</span>}
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {inShop.length > 0 && (
-        <section className="stack" style={{ '--gap': '10px' } as React.CSSProperties}>
-          <h2>{t('c.inService')}</h2>
-          <div className="list">{inShop.map((b) => <BookingLine key={b.id} b={b} />)}</div>
-        </section>
-      )}
-
-      <section className="stack" style={{ '--gap': '10px' } as React.CSSProperties}>
-        <h2>{t('c.upcoming')}</h2>
-        {todays.length + tomorrow.length === 0 && <p className="muted">—</p>}
-        {todays.length > 0 && <div className="list">{todays.map((b) => <BookingLine key={b.id} b={b} showDay />)}</div>}
-        {tomorrow.length > 0 && <div className="list">{tomorrow.map((b) => <BookingLine key={b.id} b={b} showDay />)}</div>}
+        </div>}
       </section>
     </div>
   );

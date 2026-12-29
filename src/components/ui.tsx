@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type SVGProps } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { fmtDay, statusKey, useI18n } from '../lib/i18n';
+import { dialogOpen, refresher, useStale } from '../lib/store/refresh';
 import type { BookingStatus } from '../lib/types';
 import { softSpring, spring } from './motion';
 
@@ -31,7 +32,7 @@ export function Logo({ light = false }: { light?: boolean }) {
 }
 
 /* ---------- Icons (stroke, 24px) ---------- */
-type IconName = 'car' | 'search' | 'calendar' | 'book' | 'home' | 'tag' | 'gauge' | 'users' | 'chart' | 'card' | 'shop' | 'star' | 'phone' | 'pin' | 'check' | 'x' | 'plus' | 'clock' | 'wrench' | 'globe' | 'shield' | 'out' | 'chat' | 'back' | 'chev' | 'bell' | 'bolt' | 'receipt';
+type IconName = 'car' | 'search' | 'calendar' | 'book' | 'home' | 'tag' | 'gauge' | 'users' | 'chart' | 'card' | 'shop' | 'star' | 'phone' | 'pin' | 'check' | 'x' | 'plus' | 'clock' | 'wrench' | 'globe' | 'shield' | 'out' | 'chat' | 'back' | 'chev' | 'bell' | 'bolt' | 'receipt' | 'more';
 const paths: Record<IconName, ReactNode> = {
   car: <><path d="M5 16V11l2-5h10l2 5v5" /><path d="M3 16h18v3H3z" /><circle cx="7.5" cy="16" r="1.5" /><circle cx="16.5" cy="16" r="1.5" /><path d="M6 11h12" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
@@ -61,6 +62,7 @@ const paths: Record<IconName, ReactNode> = {
   bell: <><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />,
   receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>,
+  more: <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></g>,
 };
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
   return (
@@ -71,29 +73,30 @@ export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: numb
 }
 
 /* ---------- Primitives ---------- */
-export function Status({ s }: { s: BookingStatus }) {
+export function Status({ s, label }: { s: BookingStatus; label?: string }) {
   const { t } = useI18n();
-  return <span className={`status st-${s}`}>{t(statusKey(s))}</span>;
+  return <span className={`status st-${s}`}>{label ?? t(statusKey(s))}</span>;
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** errorId: the id of the Err that is about this field. It marks the input as wrong and reads the message with it. */
+export function Field({ label, hint, errorId, children }: { label: string; hint?: string; errorId?: string | false; children: ReactNode }) {
   return (
     <label className="field">
       <span>{label}</span>
-      {children}
+      {errorId && isValidElement<HTMLAttributes<HTMLElement>>(children) ? cloneElement(children, { 'aria-invalid': true, 'aria-describedby': errorId }) : children}
       {hint && <small>{hint}</small>}
     </label>
   );
 }
 
-export function Err({ msg }: { msg: string | null | undefined }) {
+export function Err({ msg, id }: { msg: string | null | undefined; id?: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   // In a dialog the message can land below the visible part, most often on phones.
   useEffect(() => { if (msg && ref.current?.closest('.modal-body')) ref.current.scrollIntoView({ block: 'nearest' }); }, [msg]);
   return (
     <AnimatePresence initial={false}>
       {msg && (
-        <m.p ref={ref} key="err" className="error" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
+        <m.p ref={ref} id={id} key="err" className="error" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
           {msg}
         </m.p>
       )}
@@ -144,10 +147,11 @@ export function Modal({ open, title, onClose, children, footer }: { open: boolea
 
   useEffect(() => {
     if (!open) return;
-    const before = document.activeElement as HTMLElement | null;
+    const before = document.activeElement as HTMLElement | null, free = dialogOpen(); // the page behind it stays as it is
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const tm = setTimeout(() => {
+      if (panel.current?.contains(document.activeElement)) return; // somebody already chose a field
       const first = panel.current?.querySelector<HTMLElement>('.modal-body input, .modal-body select, .modal-body textarea, .modal-body button');
       (first ?? panel.current)?.focus({ preventScroll: true });
     }, 60);
@@ -161,7 +165,7 @@ export function Modal({ open, title, onClose, children, footer }: { open: boolea
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     };
     document.addEventListener('keydown', onKey);
-    return () => { clearTimeout(tm); document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; before?.focus?.({ preventScroll: true }); };
+    return () => { free(); clearTimeout(tm); document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; before?.focus?.({ preventScroll: true }); };
   }, [open]);
 
   const from = mobile ? { y: '100%' } : { opacity: 0, scale: 0.96, y: 12 };
@@ -195,22 +199,26 @@ export function Modal({ open, title, onClose, children, footer }: { open: boolea
 
 /** The centre's stamp: lands with a press when it scrolls into view. */
 export function Stamp({ center, day, small }: { center: string; day: string; small?: boolean }) {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
+  const date = fmtDay(day, lang, { day: 'numeric', month: 'short', year: 'numeric' });
   return (
-    <m.div className={`stamp ${small ? 'stamp-sm' : ''}`} aria-label={`Stamped by ${center} on ${day}`}
+    <m.div className={`stamp ${small ? 'stamp-sm' : ''}`} role="img" aria-label={t('stamp.label', { center, date })}
       initial={{ opacity: 0, scale: 1.7, rotate: -28 }} whileInView={{ opacity: 0.94, scale: 1, rotate: -11 }}
       viewport={{ once: true, margin: '-40px' }} transition={{ type: 'spring', stiffness: 520, damping: 24, mass: 0.8 }}>
       <div>
         <span>✓ {lang === 'ar' ? 'موثّقة' : 'VERIFIED'}</span>
-        <b dir="ltr">{shortName(center)}</b>
-        <span className="stamp-date num">{fmtDay(day, 'en', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
+        <b dir="auto">{shortName(center)}</b>
+        {/* Arabic months are long, so the year goes below, where the circle is narrow */}
+        {lang === 'ar'
+          ? <><span className="stamp-date">{fmtDay(day, lang, { day: 'numeric', month: 'short' })}</span><span className="stamp-date">{day.slice(0, 4)}</span></>
+          : <span className="stamp-date">{fmtDay(day, lang, { day: '2-digit', month: 'short', year: '2-digit' })}</span>}
       </div>
     </m.div>
   );
 }
 
 /** Service ring: how much of the interval since the last service is used. */
-export function Ring({ used, state, big, sub, size = 96 }: { used: number | null; state: 'overdue' | 'soon' | 'ok' | 'unknown'; big: string; sub: string; size?: number }) {
+export function Ring({ used, state, big, sub, size = 96, still = false }: { used: number | null; state: 'overdue' | 'soon' | 'ok' | 'unknown'; big: string; sub: string; size?: number; still?: boolean }) {
   const color = state === 'overdue' ? 'var(--danger)' : state === 'soon' ? 'var(--orange)' : state === 'ok' ? 'var(--stamp)' : 'var(--line-strong)';
   const pct = used == null ? 0 : Math.min(Math.max(used, 0.02), 1);
   return (
@@ -218,9 +226,9 @@ export function Ring({ used, state, big, sub, size = 96 }: { used: number | null
       <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="42" fill="none" stroke="var(--ink-soft)" strokeWidth="9" />
         <m.circle cx="50" cy="50" r="42" fill="none" stroke={color} strokeWidth="9" strokeLinecap="round"
-          initial={{ pathLength: 0 }} animate={{ pathLength: pct }} transition={{ ...softSpring, delay: 0.15 }} />
+          initial={still ? false : { pathLength: 0 }} animate={{ pathLength: pct }} transition={{ ...softSpring, delay: 0.15 }} />
       </svg>
-      <div className="ring-label"><div><b className="num" style={{ color }}>{big}</b><span>{sub}</span></div></div>
+      <div className="ring-label"><div><b className={sub ? 'num' : 'ring-word'} style={{ color }}>{big}</b><span>{sub}</span></div></div>
     </div>
   );
 }
@@ -241,8 +249,9 @@ export function Stars({ value, onChange, size = 28 }: { value: number; onChange?
 }
 
 export function Plate({ text }: { text: string | null }) {
+  const { t } = useI18n();
   if (!text) return null;
-  return <span className="plate" aria-label={`Plate ${text}`}><span>مصر<br />EG</span><span>{text}</span></span>;
+  return <span className="plate" role="img" aria-label={t('plate.label', { plate: text })}><span>مصر<br />EG</span><span>{text}</span></span>;
 }
 
 export function Empty({ text, action, icon = 'car' }: { text: string; action?: ReactNode; icon?: IconName }) {
@@ -255,6 +264,19 @@ export function Empty({ text, action, icon = 'car' }: { text: string; action?: R
   );
 }
 
+/** What a page shows when loading failed: the reason, and a way to try again. */
+export function LoadError({ msg, retry }: { msg: string; retry(): void }) {
+  const { t } = useI18n();
+  return <div className="panel" role="alert"><Empty icon="bolt" text={msg} action={<button className="btn btn-line" onClick={retry}>{t('retry')}</button>} /></div>;
+}
+
+/** Says that the page could not be refreshed for some minutes. What was loaded before stays. */
+export function Stale() {
+  const { t } = useI18n();
+  if (!useStale()) return null;
+  return <div className="page" style={{ paddingBottom: 0 }}><p className="notice row" role="status"><span className="grow">{t('stale')}</span><button className="btn btn-line btn-sm" onClick={() => refresher.soon(0)}>{t('retry')}</button></p></div>;
+}
+
 /** Fit a center name inside the stamp ring: cut at a word break, never mid-word. */
 function shortName(name: string) {
   if (name.length <= 14) return name;
@@ -264,8 +286,8 @@ function shortName(name: string) {
 }
 
 /** A button that asks inside the page before doing something hard to undo (browser confirm() is blocked in some viewers). */
-export function ConfirmButton({ className, label, question, confirmLabel, disabled, onConfirm }: {
-  className: string; label: ReactNode; question: string; confirmLabel: string; disabled?: boolean; onConfirm(): void;
+export function ConfirmButton({ className, label, question, detail, confirmLabel, cancelLabel, disabled, onConfirm }: {
+  className: string; label: ReactNode; question: string; detail?: string; confirmLabel: string; cancelLabel?: string; disabled?: boolean; onConfirm(): void;
 }) {
   const [open, setOpen] = useState(false);
   const { t } = useI18n();
@@ -273,9 +295,9 @@ export function ConfirmButton({ className, label, question, confirmLabel, disabl
     <>
       <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>{label}</button>
       <Modal open={open} title={question} onClose={() => setOpen(false)}
-        footer={<><button className="btn btn-line" onClick={() => setOpen(false)}>{t('cancel')}</button>
+        footer={<><button className="btn btn-line" onClick={() => setOpen(false)}>{cancelLabel ?? t('cancel')}</button>
           <button className="btn btn-danger" onClick={() => { setOpen(false); onConfirm(); }}>{confirmLabel}</button></>}>
-        <span />
+        {detail ? <p>{detail}</p> : <span />}
       </Modal>
     </>
   );

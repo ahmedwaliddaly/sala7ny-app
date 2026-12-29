@@ -68,8 +68,11 @@ a { color: inherit; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 img, svg { display: block; }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 6px; }
+/* The page heading takes the focus when a page opens. It isn't a control, so it has no ring */
+h1:focus { outline: none; }
+[aria-invalid='true'] { border-color: var(--danger); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-::selection { background: var(--orange); color: #fff; }
+::selection { background: var(--orange); color: var(--night); }
 
 /* ---------- Layout ---------- */
 .page { max-width: var(--page); margin: 0 auto; padding: 28px 20px 120px; }
@@ -105,8 +108,11 @@ img, svg { display: block; }
 }
 .btn:active:not(:disabled) { transform: scale(.96); }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
-.btn-primary { background: var(--orange); color: #fff; box-shadow: var(--sh-orange); }
-.btn-primary:hover:not(:disabled) { background: #F25E0D; }
+/* Indigo on orange is 6.1:1. White is only 2.9:1, so never put white text or icons on orange. */
+.btn-primary { background: var(--orange); color: var(--night); box-shadow: var(--sh-orange); }
+.btn-primary:hover:not(:disabled) { background: var(--orange-hot); }
+.btn-primary:active:not(:disabled) { background: var(--orange); }
+.btn-primary:disabled { opacity: 1; background: var(--orange-soft); color: var(--muted); }
 .btn-ink { background: var(--night); color: #fff; }
 .btn-ink:hover:not(:disabled) { background: var(--night-2); }
 .btn-line { background: var(--surface); border-color: var(--line-strong); color: var(--ink); }
@@ -134,12 +140,13 @@ img, svg { display: block; }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--orange); background-color: #fff; box-shadow: 0 0 0 4px rgba(255, 107, 26, .16); }
 .select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%235F627D' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-inline-end: 38px; }
 [dir='rtl'] .select { background-position: left 12px center; }
+[dir='rtl'] .input.ltr { text-align: right; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 640px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
 .error { color: var(--danger); background: var(--danger-soft); border-radius: var(--r-ctl); padding: 12px 14px; font-size: 0.92rem; font-weight: 500; }
 .notice { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-ctl); padding: 14px 16px; font-size: 0.94rem; border: 1px solid #F8DFB5; }
-.okay { background: var(--stamp-soft); color: var(--stamp); border-radius: var(--r-ctl); padding: 14px 16px; font-size: 0.94rem; font-weight: 500; }
+.okay { background: var(--stamp-soft); color: var(--ink); border-radius: var(--r-ctl); padding: 14px 16px; font-size: 0.94rem; font-weight: 500; }
 
 /* Choices (roles, time windows, car tabs) */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -153,7 +160,7 @@ img, svg { display: block; }
 .choice[aria-pressed='true'] { border-color: var(--orange); background: var(--orange-soft); }
 .choice:disabled { cursor: not-allowed; color: var(--muted); background: #F7F7FA; opacity: .7; }
 .choice .choice-meta { font-size: 0.8rem; color: var(--muted); }
-.choice .tick { position: absolute; top: 10px; inset-inline-end: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: #fff; display: grid; place-items: center; }
+.choice .tick { position: absolute; top: 10px; inset-inline-end: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: var(--night); display: grid; place-items: center; }
 
 /* Chips: horizontal scroller of pills */
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
@@ -166,6 +173,9 @@ img, svg { display: block; }
 .chip:active { transform: scale(.95); }
 .chip[aria-pressed='true'] { color: #fff; border-color: transparent; }
 .chip .chip-bg { position: absolute; inset: -1.5px; border-radius: inherit; background: var(--night); z-index: -1; }
+
+.chip[aria-pressed='true']:has(.chip-orange) { color: var(--night); }
+.chip .chip-orange { background: var(--orange); }
 
 /* Day strip */
 .days { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; scroll-snap-type: x proximity; }
@@ -189,7 +199,8 @@ img, svg { display: block; }
 .st-confirmed { background: var(--ink-soft); color: var(--night-3); }
 .st-arrived, .st-in_progress { background: var(--blue-soft); color: var(--blue); }
 .st-in_progress::before { animation: blink 1.6s ease-in-out infinite; }
-.st-completed { background: var(--stamp-soft); color: var(--stamp); }
+.st-completed { background: var(--stamp-soft); color: var(--ink); }
+.st-completed::before { background: var(--stamp); }
 .st-rejected, .st-expired, .st-cancelled { background: #F0F0F4; color: var(--muted); }
 .st-no_show { background: var(--danger-soft); color: var(--danger); }
 @keyframes blink { 50% { opacity: .25; } }
@@ -257,7 +268,16 @@ img, svg { display: block; }
 .stamp-sm { width: 78px; height: 78px; font-size: 0.48rem; padding: 12px; }
 .stamp-sm b { font-size: 0.54rem; }
 .stamp-sm .stamp-date { font-size: 0.58rem; }
+/* Arabic words are wider, so the small stamp is bigger. The size is fixed, so its text is too */
+[dir='rtl'] .stamp-sm { width: 96px; height: 96px; font-size: 9px; line-height: 1.35; }
+[dir='rtl'] .stamp-sm b { font-size: 10px; }
+[dir='rtl'] .stamp-sm .stamp-date { font-size: 10px; margin-top: 0; }
+.stamp-sm b { max-width: 58px; margin-inline: auto; overflow: hidden; text-overflow: ellipsis; }
+[dir='rtl'] .stamp-sm b { max-width: 70px; }
 .stamp b, .stamp span { display: block; }
+/* Arabic months are longer: the middle lines may use the full width of the circle */
+[dir='rtl'] .stamp { padding-inline: 4px; }
+[dir='rtl'] .stamp-date, [dir='rtl'] .stamp b { white-space: nowrap; }
 
 /* ---------- Lists ---------- */
 .list { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--sh-2); overflow: hidden; }

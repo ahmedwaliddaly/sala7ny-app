@@ -25,10 +25,11 @@ test('customer books in one tab, center accepts in another, and both stay signed
   await customer.goto('/app.html#/app/book/c-elite/c-elite-sched?car=car-a3');
   await customer.locator('.day:not(:first-child):not(:disabled)').first().click();
   await customer.locator('.choice:not(:disabled)').first().click();
+  await customer.getByRole('button', { name: 'Review booking' }).click();
   await customer.getByRole('button', { name: 'Send request' }).click();
   await expect(customer.getByRole('heading', { name: 'Request sent' })).toBeVisible();
-  await customer.locator('.success').getByRole('link', { name: 'Bookings' }).click();
-  await expect(customer.locator('.band .status')).toHaveText('Requested');
+  await customer.locator('.success').getByRole('link', { name: 'View booking' }).click();
+  await expect(customer.locator('.band .status')).toHaveText('Waiting for reply');
 
   // No reloads: each tab has to notice the other one's change.
   await card.getByRole('button', { name: 'Accept' }).click();

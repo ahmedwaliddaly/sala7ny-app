@@ -1,0 +1,8 @@
+# Only what the Supabase CLI needs to know about our function. The settings of the project itself are made in the dashboard: docs/DATABASE-PLAN.md, section I.
+# Never run "supabase config push" with this file: it is not the whole configuration.
+project_id = "sala7ny" # a name on this laptop only, not the address of a project
+
+# The database starts this function with a ticket for one use, not with the token of a person. The function checks the ticket itself, before it does anything.
+# https://supabase.com/docs/guides/functions/auth
+[functions.send-messages]
+verify_jwt = false

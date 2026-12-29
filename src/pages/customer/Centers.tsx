@@ -1,29 +1,31 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Empty, Icon, Loading, Mono } from '../../components/ui';
-import { Rise, Stagger, m, spring } from '../../components/motion';
-import { areaName, dayName, useI18n } from '../../lib/i18n';
+import { Empty, Icon, LoadError, Loading, Mono } from '../../components/ui';
+import { m, spring } from '../../components/motion';
+import { areaName, useI18n } from '../../lib/i18n';
 import { AREAS, BRANDS, carBrandId, carLabel, centerName, distanceKm, egp, priceFor } from '../../lib/logic';
 import { store, useQuery } from '../../lib/store';
+import { useOpeningHours } from './visit';
 
 export default function Centers() {
   const { t, lang } = useI18n();
+  const hours = useOpeningHours();
   const [params, setParams] = useSearchParams();
   const [area, setArea] = useState('');
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
   const cars = useQuery(() => store.myCars(), []);
-  const carId = params.get('car') ?? cars.data?.[0]?.id ?? '';
-  const car = cars.data?.find((c) => c.id === carId) ?? null;
+  const car = cars.data?.find((c) => c.id === params.get('car')) ?? cars.data?.[0] ?? null;
+  const carId = car?.id ?? '';
   const brandId = car ? carBrandId(car) : undefined;
 
   const centers = useQuery(async () => {
-    if (!car) return [];
+    if (!car) return null;
     const list = await store.listCenters({ brandId, area: area || undefined });
     return Promise.all(list.map(async (c) => {
       const pk = await store.listPackages(c.id);
       const mine = pk.filter((p) => p.active).map((p) => priceFor(p.prices, car.car_model_id)).filter(Boolean);
       return { c, from: mine.length ? Math.min(...mine.map((p) => p!.price_egp)) : null, count: mine.length };
-    })).then((rs) => rs.filter((r) => r.count > 0));
+    })).then((rs) => ({ for: `${car.id}/${area}`, rows: rs.filter((r) => r.count > 0) }));
   }, [car?.id, area]);
 
   const [locErr, setLocErr] = useState(false);
@@ -32,12 +34,15 @@ export default function Centers() {
     if (!navigator.geolocation) { setLocErr(true); return; }
     navigator.geolocation.getCurrentPosition((p) => setHere({ lat: p.coords.latitude, lng: p.coords.longitude }), () => setLocErr(true), { timeout: 8000 });
   };
-  const rows = [...(centers.data ?? [])].map((r) => ({ ...r, dist: here && r.c.lat != null && r.c.lng != null ? distanceKm(here, { lat: r.c.lat, lng: r.c.lng }) : null }))
+  // Rows for another car or area don't count: they are on screen for a moment after a change.
+  const ready = centers.data?.for === `${carId}/${area}`;
+  const rows = [...(ready ? centers.data!.rows : [])].map((r) => ({ ...r, dist: here && r.c.lat != null && r.c.lng != null ? distanceKm(here, { lat: r.c.lat, lng: r.c.lng }) : null }))
     .sort((a, b) => (a.dist != null && b.dist != null ? a.dist - b.dist : b.c.rating_avg - a.c.rating_avg));
 
   if (cars.loading) return <div className="page"><Loading /></div>;
-  if (!cars.data?.length) {
-    return <div className="page"><div className="panel"><Empty text={t('centers.addCar')} action={<Link className="btn btn-primary" to="/app">{t('garage.add')}</Link>} /></div></div>;
+  if (!cars.data) return <div className="page"><LoadError msg={cars.error ?? t('err.unknown')} retry={cars.retry} /></div>;
+  if (!cars.data.length) {
+    return <div className="page"><div className="panel"><Empty text={t('centers.addCar')} action={<Link className="btn btn-primary" to="/app?add=1">{t('garage.add')}</Link>} /></div></div>;
   }
   const ar = lang === 'ar';
 
@@ -51,7 +56,7 @@ export default function Centers() {
             {cars.data.map((c) => (
               <button key={c.id} className="chip" aria-pressed={c.id === carId} onClick={() => setParams({ car: c.id })}
                 style={c.id === carId ? undefined : { background: 'rgba(255,255,255,.08)', borderColor: 'rgba(255,255,255,.14)', color: '#E3E2F3' }}>
-                {c.id === carId && <m.span layoutId="car-chip" className="chip-bg" style={{ background: 'var(--orange)' }} transition={spring} />}
+                {c.id === carId && <m.span layoutId="car-chip" className="chip-bg chip-orange" transition={spring} />}
                 <Icon name="car" size={16} />{carLabel(c, lang)}
               </button>
             ))}
@@ -72,19 +77,18 @@ export default function Centers() {
     </div>
 
     <div className="page stack" style={{ '--gap': '18px' } as React.CSSProperties}>
-      {centers.loading && <Loading rows={2} />}
-      {!centers.loading && rows.length === 0 && <div className="panel"><Empty icon="search" text={t('centers.none')} action={area ? <button className="btn btn-line" onClick={() => setArea('')}>{t('centers.any')}</button> : undefined} /></div>}
+      {!ready && (centers.loading || !centers.error ? <Loading rows={2} /> : <LoadError msg={centers.error} retry={centers.retry} />)}
+      {ready && rows.length === 0 && <div className="panel"><Empty icon="search" text={t(area ? 'centers.none' : 'centers.noneAll')} action={area ? <button className="btn btn-line" onClick={() => setArea('')}>{t('centers.any')}</button> : undefined} /></div>}
       {rows.length > 0 && (
-        <Stagger className="center-grid" key={`${carId}-${area}-${rows.length}`}>
+        <div className="center-grid">
           {rows.map(({ c, from, count, dist }) => {
             const name = centerName(c, lang);
             return (
-              <Rise key={c.id} style={{ display: 'flex' }}>
-                <Link to={`/app/centers/${c.id}?car=${carId}`} className="center-card" style={{ flex: 1 }}>
+                <Link key={c.id} to={`/app/centers/${c.id}?car=${carId}`} className="center-card">
                   <div className="center-cover">
                     <Cover seed={c.id} />
                     <Mono name={c.name} />
-                    <div className="brands">{c.brand_ids.slice(0, 4).map((id) => <span key={id}>{BRANDS.find((b) => b.id === id)?.name}</span>)}</div>
+                    <div className="brands">{c.brand_ids.slice(0, 4).map((id) => <span key={id}>{BRANDS.find((b) => b.id === id)?.[ar ? 'name_ar' : 'name']}</span>)}</div>
                   </div>
                   <div className="center-body">
                     <div className="spread" style={{ alignItems: 'flex-start' }}>
@@ -95,18 +99,17 @@ export default function Centers() {
                     </div>
                     <span className="small muted row" style={{ '--gap': '6px', flexWrap: 'nowrap' } as React.CSSProperties}><Icon name="pin" size={15} style={{ flex: '0 0 auto' }} /><span>{areaName(c.area, t)}{dist != null && ` — ${t('centers.km', { n: dist.toFixed(1) })}`}</span></span>
                     <span className="small muted row" style={{ '--gap': '6px', flexWrap: 'nowrap' } as React.CSSProperties}><Icon name="clock" size={15} style={{ flex: '0 0 auto' }} />
-                      <span>{t('centers.open', { from: c.opens_at, to: c.closes_at })}{c.closed_days.length > 0 && `, ${t('centers.closed', { days: c.closed_days.map((d) => dayName(d, lang)).join(', ') })}`}</span>
+                      <span>{hours(c)}</span>
                     </span>
                   </div>
                   <div className="center-foot">
-                    <span className="tiny muted">{count} {ar ? 'خدمة لعربيتك' : count === 1 ? 'service for your car' : 'services for your car'}</span>
+                    <span className="tiny muted">{t('centers.count', { n: count })}</span>
                     <span className="price" style={{ color: 'var(--orange-ink)' }}>{from != null ? t('centers.from', { price: egp(from, lang) }) : t('centers.noPrice')}</span>
                   </div>
                 </Link>
-              </Rise>
             );
           })}
-        </Stagger>
+        </div>
       )}
     </div>
     </>

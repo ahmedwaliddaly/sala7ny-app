@@ -1,5 +1,33 @@
 # Sala7ny: what the app does today
 
+**Updated 29 December 2026.** This first part is about the code of today. Everything from "The audit of 23 December" on is history: it says what was wrong then, with line numbers of that day.
+
+- **Demo mode** works in both products, without any setup.
+- **Live mode** is built and tested on a laptop with a real Postgres and stand-ins for Supabase's sign-in service, Google, Cloudflare and the email provider. **It has never run on a real Supabase project.** `docs/REHEARSAL.md` is the checklist for that.
+
+| Found on 23 December | Today | Where |
+|---|---|---|
+| Nobody can become admin (A1) | Fixed. One line in the SQL editor, then a 6-digit code | Migrations 04 and 17 |
+| Tables not readable on new projects (A2) | Fixed | Migration 04 |
+| 1, 2: ratings and events could be forged | Fixed | Migration 04 |
+| 3: price 0, low mileage, prices above the agreed total | Fixed | Migration 07 |
+| 4, 5: deleting a car erased its history, a used service could not be deleted | Fixed. They are archived | Migration 05 |
+| 6, 7, A4, A8: full or past windows, duplicates, early no-shows, booking yourself | Fixed, with the same rules in the demo | Migration 07 |
+| 8: a center has to reload to see requests | Fixed. Pages refresh every 30 seconds | Batch 8 |
+| 9, row 51: no message after sign-up, no forgotten password | Built, with changing the password, signing out everywhere and deleting the account | Migration 13 |
+| 10, rows 43 and 44: reminders, and another center after no answer | Emails are built, but **nothing is sent until an email provider is chosen**. The app offers to find another center | Migration 16 |
+| 10, row 45: paying for the plan | An admin records payments by hand. There is no online payment, on purpose | Migration 10 |
+| A3, A6, A7: cars kept overnight, closed days, hidden errors | Fixed | UI phase |
+| A5: stamps of a suspended center | Fixed | Migration 05 |
+
+New since then: Google sign-in for customers (off until you turn it on), suspending and closing centers, an admin log, three separate sign-ins, two-step sign-in for admins, a security check against programs (CAPTCHA, off until you add the key), and support by phone and WhatsApp.
+
+Not built: online payment, SMS and WhatsApp messages, the iPhone and Android apps, and CAPTCHA inside those apps.
+
+---
+
+# The audit of 23 December
+
 Audit date: 23 December 2026. Commit audited: `4f5f847`. No source code was changed.
 
 ## Read this first

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays, nextDue, nextServiceKm, today, weekday } from '../../src/lib/logic';
 import { buildSeed, type DB } from '../../src/lib/store/seed';
 import { LocalStore } from '../../src/lib/store/local';
+import { priceSeen } from './prices';
 
-const KEY = 'sala7ny-demo-v2';
+const KEY = 'sala7ny-demo-v3';
 let data: Map<string, string>;
 const db = () => JSON.parse(data.get(KEY)!) as DB;
 const edit = (fn: (d: DB) => void) => { const d = db(); fn(d); data.set(KEY, JSON.stringify(d)); };
@@ -23,7 +24,7 @@ async function twoTabs(owner = 'u-ahmed') {
   await app.signInAs(owner); await site.signInAs('u-elite');
   return { app, site };
 }
-const request = { car_id: 'car-a3', center_id: 'c-elite', package_id: 'c-elite-sched', day: '2026-12-24', win: 'afternoon' as const };
+const request = { car_id: 'car-a3', center_id: 'c-elite', package_id: 'c-elite-sched', day: '2026-12-24', win: 'afternoon' as const, expected_price_egp: priceSeen('c-elite-sched', 201) };
 
 describe('two tabs', () => {
   it('keep separate users and see each other\'s changes', async () => {
@@ -41,6 +42,16 @@ describe('two tabs', () => {
     new LocalStore('customer'); const first = data.get(KEY);
     setClock('2026-12-23T08:10'); new LocalStore('website');
     expect(data.get(KEY)).toBe(first);
+  });
+  it('see a new demo id only after a reset, from either product', async () => {
+    const { app, site } = await twoTabs(); const first = site.demoId();
+    expect(first).toBeTruthy();
+    await app.createBooking(request);
+    expect(site.demoId()).toBe(first);
+    await app.resetDemo(); const second = site.demoId();
+    expect(second).not.toBe(first);
+    await site.resetDemo();
+    expect(app.demoId()).not.toBe(second);
   });
   it('do not save again when nothing expired', async () => {
     const { app } = await twoTabs(); const before = data.get(KEY);
@@ -69,7 +80,7 @@ describe('booking', () => {
   it('refuses a second open booking for the same car, day and window, even at another center', async () => {
     const { app } = await twoTabs();
     const id = await app.createBooking(request);
-    await expect(app.createBooking({ ...request, center_id: 'c-kraft', package_id: 'c-kraft-sched' })).rejects.toThrow('already has an open booking');
+    await expect(app.createBooking({ ...request, center_id: 'c-kraft', package_id: 'c-kraft-sched', expected_price_egp: priceSeen('c-kraft-sched', 201) })).rejects.toThrow('already has an open booking');
     await app.cancelBooking(id);
     await app.createBooking(request);
   });
@@ -82,15 +93,10 @@ describe('suggested times', () => {
     await expect(site.centerRespond(id, 'propose', '2026-12-25', 'morning')).rejects.toThrow('full');
     expect((await app.getBooking(id))!.proposed_day).toBeNull();
   });
-  it('are checked again when accepted', async () => {
+  it('hold their spot, also when the center blocks or closes that time later', async () => {
     const { app, site } = await twoTabs(); const id = await app.createBooking(request);
     await site.centerRespond(id, 'propose', '2026-12-26', 'morning');
     edit((d) => d.blocks.push({ id: 'x', center_id: 'c-elite', day: '2026-12-26', win: 'morning', slots: 9, reason: null }));
-    await expect(app.acceptProposal(id)).rejects.toThrow('full');
-    edit((d) => { d.blocks = d.blocks.filter((b) => b.id !== 'x'); });
-    setClock('2026-12-26T09:00');
-    await expect(app.acceptProposal(id)).rejects.toThrow('already started');
-    setClock('2026-12-26T08:59');
     await app.acceptProposal(id);
     expect(await app.getBooking(id)).toMatchObject({ status: 'confirmed', day: '2026-12-26', win: 'morning' });
   });
@@ -136,6 +142,26 @@ describe('visits', () => {
   });
 });
 
+describe('capacity and price', () => {
+  it('can leave out the booking being moved', async () => {
+    const { app, site } = await twoTabs();
+    edit((d) => { d.windows.filter((w) => w.center_id === 'c-elite' && w.win === 'afternoon').forEach((w) => { w.slots = 1; }); });
+    const id = await app.createBooking(request);
+    const free = async (except?: string) => (await site.freeSpots('c-elite', request.day, request.day, except))[request.day].afternoon.free;
+    expect([await free(id), await free()]).toEqual([1, 0]);
+  });
+  it('refuse a booking at a price the customer did not see', async () => {
+    const { app, site } = await twoTabs();
+    const old = db().prices.find((p) => p.package_id === 'c-elite-sched' && p.car_model_id === 201)!;
+    await site.savePrice({ ...old, price_egp: old.price_egp + 200 });
+    const before = db().bookings.length;
+    await expect(app.createBooking({ ...request, expected_price_egp: old.price_egp })).rejects.toThrow('The price changed');
+    expect(db().bookings.length).toBe(before);
+    const id = await app.createBooking({ ...request, expected_price_egp: old.price_egp + 200 });
+    expect(db().bookings.find((b) => b.id === id)!.quoted_price_egp).toBe(old.price_egp + 200);
+  });
+});
+
 describe('phones and names', () => {
   it('are checked at sign-up', async () => {
     const s = new LocalStore('customer'); const u = { email: 'a@b.co', password: 'password', full_name: ' Mona ', phone: '+20 101 234 5678', role: 'customer' as const };
@@ -155,6 +181,27 @@ describe('phones and names', () => {
     await expect(site.saveCenter({ ...c, name: ' ' })).rejects.toThrow('Enter a name');
     await expect(site.saveCenter({ ...c, whatsapp: '02 2345 6789' })).rejects.toThrow('Egyptian mobile');
     expect(await site.saveCenter({ ...c, phone: '02 2345 6789', whatsapp: '+20 12 1234 5678' })).toMatchObject({ phone: '02 2345 6789', whatsapp: '01212345678' });
+  });
+});
+
+describe('editing a service', () => {
+  const change = { id: 'c-elite-sched', center_id: 'c-elite', name: 'Yearly service', duration_min: 90 };
+  it('keeps its prices', async () => {
+    const { site } = await twoTabs(); const prices = db().prices;
+    await site.savePackage(change);
+    expect(db().prices).toEqual(prices);
+    expect(db().packages.find((p) => p.id === change.id)).toMatchObject({ name: 'Yearly service', duration_min: 90, kind: 'scheduled' });
+  });
+  it('needs a duration above 0', async () => {
+    const { site } = await twoTabs(); const before = db().packages;
+    for (const duration_min of [0, -5, 1.5, NaN]) await expect(site.savePackage({ ...change, duration_min })).rejects.toThrow('Enter a duration above 0');
+    expect(db().packages).toEqual(before);
+  });
+  it('does not bring back a service deleted in another tab', async () => {
+    const { site } = await twoTabs();
+    await site.deletePackage(change.id);
+    await expect(site.savePackage(change)).rejects.toThrow('Service not found');
+    expect((await site.listPackages(change.center_id)).some((p) => p.id === change.id)).toBe(false);
   });
 });
 

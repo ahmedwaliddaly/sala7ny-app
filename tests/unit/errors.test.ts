@@ -12,11 +12,14 @@ const read = (f: string) => fs.readFileSync(f, 'utf8');
 const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : [`${dir}/${f.name}`]));
 
 describe('errors', () => {
-  const sql = files('supabase/migrations').flatMap((f) => [...read(f).matchAll(/raise exception '((?:[^']|'')+)'/g)].map((m) => m[1].replace(/''/g, "'")));
+  const sql = files('supabase/migrations').flatMap((f) => [...read(f).matchAll(/raise exception '((?:[^']|'')+)'/g)].map((m) => m[1].replace(/''/g, "'")))
+    .filter((m) => !/^Migration \d+ stopped/.test(m)); // only whoever runs the file reads those
+  // Functions named ..._error give the message to private.refuse()
+  const refused = files('supabase/migrations').flatMap((f) => [...read(f).matchAll(/create function private\.\w+_error\([\s\S]*?\$\$;/g)]).flatMap((m) => [...m[0].matchAll(/then '([A-Z][^']+ [^']+)'/g)].map((x) => x[1]));
   const thrown = files('src').flatMap((f) => [...read(f).matchAll(/new Error\((?:'([^']+)'|`([^`]+)`)\)/g)].map((m) => m[1] ?? m[2]));
-  const returned = [...read('src/lib/logic.ts').matchAll(/return '([A-Z][^']+ [^']+)'/g)].map((m) => m[1]);
-  it('finds the messages it checks', () => { expect(sql.length).toBeGreaterThan(20); expect(thrown.length).toBeGreaterThan(30); expect(returned.length).toBeGreaterThan(6); });
-  it.each([...new Set([...sql, ...thrown, ...returned])])('is translated: %s', (raw) => {
+  const returned = [...read('src/lib/logic.ts').matchAll(/(?:return|\?) '([A-Z][^'\n]+ [^'\n]+)'/g)].map((m) => m[1]);
+  it('finds the messages it checks', () => { expect(sql.length).toBeGreaterThan(20); expect(thrown.length).toBeGreaterThan(30); expect(returned.length).toBeGreaterThan(9); expect(refused.length).toBeGreaterThan(9); });
+  it.each([...new Set([...sql, ...refused, ...thrown, ...returned])])('is translated: %s', (raw) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     errorKey(raw.replace(/\$\{[^}]+\}|%/g, 'x'));
     expect(warn).not.toHaveBeenCalled();
@@ -45,7 +48,7 @@ describe('digits', () => {
 describe('translations', () => {
   const products = {
     'customer app': { dicts: [common, customer], src: ['src/pages/customer', 'src/components', 'src/entries/customer.tsx'] },
-    website: { dicts: [common, center, admin], src: ['src/pages/center', 'src/pages/admin', 'src/pages/Landing.tsx', 'src/components/ui.tsx', 'src/components/shell.tsx', 'src/components/SignIn.tsx'] },
+    website: { dicts: [common, center, admin], src: ['src/pages/center', 'src/pages/admin', 'src/pages/Landing.tsx', 'src/components/ui.tsx', 'src/components/shell.tsx', 'src/components/SignIn.tsx', 'src/components/Password.tsx', 'src/components/LinkPage.tsx', 'src/components/ContactUs.tsx'] },
   };
   const all = new Set([common, customer, center, admin].flatMap((d) => Object.keys(d.en)));
   /** Shared files pick these by role, so each product only needs its own. */

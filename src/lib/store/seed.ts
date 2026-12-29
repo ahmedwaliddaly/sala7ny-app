@@ -1,12 +1,17 @@
 // Demo data for the in-browser demo. All centers and people are fictional; prices are sample values.
-import { MODELS, addDays, today, weekday } from '../logic';
+import { MODELS, addDays, answerBy, firstName, suggestionUntil, today, uid, weekday, windowEnd } from '../logic';
 import type {
-  Booking, BookingEvent, CapacityWindow, Car, Center, ExtraWork, PackagePrice, Profile, Review, ServicePackage, ServiceRecord, CapacityBlock, Win,
+  AdminAction, Booking, BookingEvent, CapacityWindow, Car, Center, ExtraWork, PackagePrice, Payment, Profile, Review, ServicePackage, ServiceRecord, CapacityBlock, Win,
 } from '../types';
 
+/** paid_until is worked out, never saved. */
+export type StoredCenter = Omit<Center, 'paid_until' | 'status_reason'>;
+
 export interface DB {
+  /** New for every fresh copy of the demo data. Missing in copies saved before it existed. */
+  seed_id?: string;
   profiles: (Profile & { email: string; password: string })[];
-  centers: Center[];
+  centers: StoredCenter[];
   packages: ServicePackage[];
   prices: PackagePrice[];
   windows: CapacityWindow[];
@@ -17,6 +22,79 @@ export interface DB {
   extras: ExtraWork[];
   records: ServiceRecord[];
   reviews: Review[];
+  /** What admins changed. Missing in copies saved before it existed. */
+  actions?: AdminAction[];
+  /** Both are missing in copies saved before migration 10. */
+  payments?: (Payment & { recorded_by: string; voided_by: string | null })[];
+  settings?: { support_whatsapp: string | null; /** Missing in copies saved before migration 14. */ support_phone?: string | null };
+  /** How to reach the closed centers, for the admin only. */
+  closed?: ({ center_id: string } & Pick<Center, 'phone' | 'whatsapp' | 'address' | 'address_ar' | 'lat' | 'lng'>)[];
+}
+
+/**
+ * Copies made on the day, for data saved before they existed (migration 05 does the same). Changes only what is empty.
+ * What cannot be known, such as the service of a booking that was deleted long ago, stays empty.
+ */
+export function fillNames(d: DB) {
+  for (const b of d.bookings) {
+    if (b.service_name) continue;
+    const pkg = d.packages.find((p) => p.id === b.package_id), done = d.records.find((r) => r.booking_id === b.id && r.verified);
+    // The service may have been renamed since a finished visit. Then the record has the right name.
+    if (done) { b.service_name = done.title; b.service_name_ar = done.title_ar ?? (done.title === pkg?.name ? pkg.name_ar : null); }
+    else if (pkg) { b.service_name = pkg.name; b.service_name_ar = pkg.name_ar; }
+  }
+  for (const r of d.records) {
+    const c = r.verified && !r.center_name && d.centers.find((x) => x.id === r.center_id);
+    if (c) { r.center_name = c.name; r.center_name_ar = c.name_ar; }
+  }
+  for (const r of d.reviews) r.reviewer_name ??= firstName(d.profiles.find((p) => p.id === r.customer_id)?.full_name);
+  return d;
+}
+
+/** What migrations 07 to 09 fill in the live database, for data saved before the demo had these rules. Changes only what is empty, or ends too late. */
+export function fillRules(d: DB) {
+  // A center that is not live has no open requests (migration 08). Older data can still have some.
+  for (const b of d.bookings) {
+    const c = b.status === 'requested' && d.centers.find((x) => x.id === b.center_id);
+    if (!c || c.status === 'approved' || (b.expires_at && new Date(b.expires_at) <= new Date())) continue;
+    b.status = 'rejected';
+    d.events.push({ id: `closed-${b.id}`, booking_id: b.id, status: 'rejected', note: 'The center is no longer available', actor: 'admin', created_at: b.updated_at });
+  }
+  for (const b of d.bookings) {
+    const c = d.centers.find((x) => x.id === b.center_id);
+    if (c && !b.ends_at) {
+      b.ends_at = windowEnd(b, c).toISOString();
+      b.proposed_ends_at = b.proposed_day && b.proposed_win ? windowEnd({ day: b.proposed_day, win: b.proposed_win }, c).toISOString() : null;
+      const e = d.events.filter((x) => x.booking_id === b.id && x.status === 'confirmed').pop();
+      b.confirmed_at = e?.created_at ?? null; b.confirmed_by = e?.actor ?? null;
+    }
+    if (b.status === 'completed') b.completed_at ??= d.events.filter((e) => e.booking_id === b.id && e.status === 'completed').pop()?.created_at ?? b.updated_at;
+    if (b.status !== 'requested' || !c) continue;
+    if (b.proposed_day && b.proposed_win) b.expires_at ??= suggestionUntil({ day: b.proposed_day, win: b.proposed_win }, c, new Date(b.updated_at)).toISOString();
+    else if (b.expires_at) b.expires_at = new Date(Math.min(new Date(b.expires_at).getTime(), new Date(b.ends_at).getTime())).toISOString();
+  }
+  for (const p of d.profiles) {
+    if (!p.no_show_count || p.last_no_show_at) continue;
+    const mine = new Set(d.bookings.filter((b) => b.customer_id === p.id).map((b) => b.id));
+    p.last_no_show_at = d.events.filter((e) => e.status === 'no_show' && mine.has(e.booking_id)).map((e) => e.created_at).sort().pop() ?? null;
+  }
+  return d;
+}
+
+/** Clearly made up, as the other 02 0000 numbers. */
+const DEMO_SUPPORT = '02 0000 9000';
+/** What migration 10 fills in the live database. A center that was never approved has no trial date: nothing in the record, and no booking. */
+export function fillBilling(d: DB) {
+  for (const c of d.centers as (StoredCenter & { trial_ends_at?: string })[]) {
+    if (c.trial_ends_on !== undefined) continue;
+    const approved = ['approved', 'suspended'].includes(c.status) || d.bookings.some((b) => b.center_id === c.id) || !!d.actions?.some((a) => a.target_id === c.id && a.action === 'center_approved');
+    c.trial_ends_on = approved ? c.trial_ends_at ?? null : null;
+    delete c.trial_ends_at;
+  }
+  d.payments ??= [];
+  d.settings ??= { support_whatsapp: DEMO_SUPPORT };
+  if (d.settings.support_phone === undefined) d.settings.support_phone = DEMO_SUPPORT; // migration 14
+  return d;
 }
 
 const round50 = (n: number) => Math.round(n / 50) * 50;
@@ -41,51 +119,54 @@ export function buildSeed(): DB {
     { id: 'u-admin', full_name: 'Sala7ny team', phone: null, role: 'admin', no_show_count: 0, email: 'admin@demo.sala7ny', password: 'demo' },
   ];
 
-  const base = (over: Partial<Center>): Center => ({
+  const base = (over: Partial<StoredCenter>): StoredCenter => ({
     id: '', owner_id: '', name: '', name_ar: null, area: 'Nasr City', address: '', lat: null, lng: null,
     phone: '', whatsapp: null, opens_at: '09:00', closes_at: '19:00', closed_days: [5], response_hours: 2,
-    status: 'approved', plan: 'trial', trial_ends_at: addDays(T, 64), monthly_fee_egp: 800,
+    status: 'approved', plan: 'trial', trial_ends_on: addDays(T, 64), monthly_fee_egp: 800,
     rating_avg: 0, rating_count: 0, brand_ids: [], created_at: iso(addDays(T, -26)), ...over,
   });
 
-  const centers: Center[] = [
+  const centers: StoredCenter[] = [
     base({ id: 'c-elite', owner_id: 'u-elite', name: 'Elite VAG Service', name_ar: 'إيليت لصيانة فولكس فاجن', area: 'Nasr City',
-      address: '12 Mostafa El Nahhas St, 8th District, Nasr City', lat: 30.0561, lng: 31.3459, phone: '02 0000 2001', whatsapp: '02 0000 2001',
+      address: '12 Mostafa El Nahhas St, 8th District, Nasr City', address_ar: '12 شارع مصطفى النحاس، الحي الثامن، مدينة نصر', lat: 30.0561, lng: 31.3459, phone: '02 0000 2001', whatsapp: '02 0000 2001',
       brand_ids: [1, 2, 3, 4, 5] }),
     base({ id: 'c-kraft', owner_id: 'u-kraft', name: 'Kraft German Service', name_ar: 'كرافت لصيانة السيارات الألمانية', area: 'New Cairo',
-      address: 'Plot 140, Industrial Zone, New Cairo', lat: 30.0074, lng: 31.4913, phone: '02 0000 2002', whatsapp: '02 0000 2002',
-      brand_ids: [1, 2, 3, 4, 5], opens_at: '10:00', closes_at: '20:00', trial_ends_at: addDays(T, 12) }),
+      address: 'Plot 140, Industrial Zone, New Cairo', address_ar: 'قطعة 140، المنطقة الصناعية، القاهرة الجديدة', lat: 30.0074, lng: 31.4913, phone: '02 0000 2002', whatsapp: '02 0000 2002',
+      brand_ids: [1, 2, 3, 4, 5], opens_at: '10:00', closes_at: '20:00', trial_ends_on: addDays(T, 12) }),
     base({ id: 'c-franco', owner_id: 'u-franco', name: 'Franco Mecano', name_ar: 'فرانكو ميكانو', area: 'Nasr City',
-      address: '7 Abbas El Akkad St, 1st District, Nasr City', lat: 30.0626, lng: 31.328, phone: '02 0000 2003', whatsapp: null,
-      brand_ids: [6, 7, 8, 9], plan: 'pro', trial_ends_at: addDays(T, -20) }),
+      address: '7 Abbas El Akkad St, 1st District, Nasr City', address_ar: '7 شارع عباس العقاد، الحي الأول، مدينة نصر', lat: 30.0626, lng: 31.328, phone: '02 0000 2003', whatsapp: null,
+      brand_ids: [6, 7, 8, 9], plan: 'pro', trial_ends_on: addDays(T, -20) }),
     base({ id: 'c-seven', owner_id: 'u-seven', name: 'Garage Seven', name_ar: 'جراج سڤن', area: 'New Cairo',
-      address: 'South 90th St, Fifth Settlement, New Cairo', lat: 30.0216, lng: 31.4556, phone: '02 0000 2004',
-      brand_ids: [1, 3], status: 'pending', created_at: iso(addDays(T, -1)) }),
+      address: 'South 90th St, Fifth Settlement, New Cairo', address_ar: 'شارع التسعين الجنوبي، التجمع الخامس، القاهرة الجديدة', lat: 30.0216, lng: 31.4556, phone: '02 0000 2004',
+      brand_ids: [1, 3], status: 'pending', trial_ends_on: null, created_at: iso(addDays(T, -1)) }),
   ];
 
   // ---- Packages: same menu, priced per model ----
-  type P = { key: string; name: string; name_ar: string; kind: ServicePackage['kind']; dur: number; desc: string; base: number; km: number | null; days: number | null; includes: string };
+  type P = { key: string; name: string; name_ar: string; kind: ServicePackage['kind']; dur: number; desc: string; desc_ar: string; base: number; km: number | null; days: number | null; includes: string; includes_ar: string };
   const vagMenu: P[] = [
     { key: 'sched', name: '10,000 km scheduled service', name_ar: 'صيانة الـ 10,000 كم', kind: 'scheduled', dur: 120, base: 4200, km: 10000, days: 365,
-      desc: 'Engine oil to VW 504/507 spec, oil filter, 40-point inspection and service reminder reset.', includes: 'Oil 5W-30 (VW 504/507) + oil filter + inspection' },
+      desc: 'Engine oil to VW 504/507 spec, oil filter, 40-point inspection and service reminder reset.', desc_ar: 'زيت موتور بمواصفات VW 504/507، وفلتر زيت، وفحص 40 نقطة، وتصفير عداد الصيانة.',
+      includes: 'Oil 5W-30 (VW 504/507) + oil filter + inspection', includes_ar: 'زيت 5W-30 (VW 504/507) + فلتر زيت + فحص' },
     { key: 'oil', name: 'Oil and filter change', name_ar: 'تغيير زيت وفلتر', kind: 'oil', dur: 45, base: 2600, km: 10000, days: 365,
-      desc: 'Fully synthetic oil and a genuine-spec filter.', includes: 'Oil 5W-30 + oil filter' },
+      desc: 'Fully synthetic oil and a genuine-spec filter.', desc_ar: 'زيت تخليقي بالكامل وفلتر بمواصفات الأصلي.', includes: 'Oil 5W-30 + oil filter', includes_ar: 'زيت 5W-30 + فلتر زيت' },
     { key: 'brakes', name: 'Front brake pads', name_ar: 'تيل فرامل أمامي', kind: 'brakes', dur: 90, base: 3800, km: null, days: null,
-      desc: 'Pads, cleaning and a road test. Discs are measured and reported before any extra work.', includes: 'Front pads (OEM spec) + labour' },
+      desc: 'Pads, cleaning and a road test. Discs are measured and reported before any extra work.', desc_ar: 'تيل وتنضيف وتجربة على الطريق. بنقيس الطنابير ونبلغك قبل أي شغل زيادة.',
+      includes: 'Front pads (OEM spec) + labour', includes_ar: 'تيل أمامي (بمواصفات المصنع) + المصنعية' },
     { key: 'filters', name: 'Air and cabin filters', name_ar: 'فلتر هواء وتكييف', kind: 'filters', dur: 30, base: 1500, km: 20000, days: 365,
-      desc: 'Engine air filter and cabin pollen filter.', includes: 'Air filter + cabin filter' },
+      desc: 'Engine air filter and cabin pollen filter.', desc_ar: 'فلتر هواء الموتور وفلتر التكييف.', includes: 'Air filter + cabin filter', includes_ar: 'فلتر هواء + فلتر تكييف' },
     { key: 'diag', name: 'Computer diagnostics', name_ar: 'كشف كمبيوتر', kind: 'diagnostic', dur: 45, base: 600, km: null, days: null,
-      desc: 'Full fault scan with a written report.', includes: 'ODIS/VCDS scan + report' },
+      desc: 'Full fault scan with a written report.', desc_ar: 'كشف أعطال كامل بتقرير مكتوب.', includes: 'ODIS/VCDS scan + report', includes_ar: 'كشف ODIS/VCDS + تقرير' },
   ];
   const frMenu: P[] = [
     { key: 'sched', name: '10,000 km scheduled service', name_ar: 'صيانة الـ 10,000 كم', kind: 'scheduled', dur: 100, base: 3400, km: 10000, days: 365,
-      desc: 'Oil to manufacturer spec, oil filter, inspection and reset.', includes: 'Oil 5W-30 + oil filter + inspection' },
+      desc: 'Oil to manufacturer spec, oil filter, inspection and reset.', desc_ar: 'زيت بمواصفات المصنع، وفلتر زيت، وفحص، وتصفير العداد.',
+      includes: 'Oil 5W-30 + oil filter + inspection', includes_ar: 'زيت 5W-30 + فلتر زيت + فحص' },
     { key: 'oil', name: 'Oil and filter change', name_ar: 'تغيير زيت وفلتر', kind: 'oil', dur: 40, base: 2100, km: 10000, days: 365,
-      desc: 'Synthetic oil and filter.', includes: 'Oil + oil filter' },
+      desc: 'Synthetic oil and filter.', desc_ar: 'زيت تخليقي وفلتر.', includes: 'Oil + oil filter', includes_ar: 'زيت + فلتر زيت' },
     { key: 'brakes', name: 'Front brake pads', name_ar: 'تيل فرامل أمامي', kind: 'brakes', dur: 80, base: 3100, km: null, days: null,
-      desc: 'Pads, cleaning and road test.', includes: 'Front pads + labour' },
+      desc: 'Pads, cleaning and road test.', desc_ar: 'تيل وتنضيف وتجربة على الطريق.', includes: 'Front pads + labour', includes_ar: 'تيل أمامي + المصنعية' },
     { key: 'diag', name: 'Computer diagnostics', name_ar: 'كشف كمبيوتر', kind: 'diagnostic', dur: 40, base: 500, km: null, days: null,
-      desc: 'Fault scan with report.', includes: 'Diagbox scan + report' },
+      desc: 'Fault scan with report.', desc_ar: 'كشف أعطال بتقرير.', includes: 'Diagbox scan + report', includes_ar: 'كشف Diagbox + تقرير' },
   ];
   // Brand tier: same service, different parts prices (Audi parts cost more than Cupra's).
   const tier: Record<number, number> = { 1: 1, 2: 1.38, 3: 0.95, 4: 0.92, 5: 1.12, 6: 1, 7: 0.97, 8: 1.32, 9: 0.84 };
@@ -95,12 +176,12 @@ export function buildSeed(): DB {
   const addMenu = (centerId: string, menu: P[], factor: number, brandIds: number[], updatedDaysAgo: number) => {
     for (const p of menu) {
       const id = `${centerId}-${p.key}`;
-      packages.push({ id, center_id: centerId, name: p.name, name_ar: p.name_ar, kind: p.kind, description: p.desc, duration_min: p.dur, active: true });
+      packages.push({ id, center_id: centerId, name: p.name, name_ar: p.name_ar, kind: p.kind, description: p.desc, description_ar: p.desc_ar, duration_min: p.dur, active: true });
       for (const m of MODELS.filter((x) => brandIds.includes(x.brand))) {
         const big = /2\.0|1\.6 THP|35 TFSI/.test(m.engine) ? 1.12 : 1;
         prices.push({
           package_id: id, car_model_id: m.id, price_egp: round50(p.base * (tier[m.brand] ?? 1) * factor * big),
-          includes: p.includes, interval_km: p.km, interval_days: p.days, updated_at: iso(addDays(T, -updatedDaysAgo)),
+          includes: p.includes, includes_ar: p.includes_ar, interval_km: p.km, interval_days: p.days, updated_at: iso(addDays(T, -updatedDaysAgo)),
         });
       }
     }
@@ -138,7 +219,7 @@ export function buildSeed(): DB {
     const car = cars.find((c) => c.id === o.car_id)!;
     const b: Booking = {
       quoted_price_egp: price(o.package_id, car.car_model_id), final_price_egp: null, customer_notes: null, center_note: null,
-      proposed_day: null, proposed_win: null, expires_at: null, customer_confirmed: false, mileage_at_service: null,
+      proposed_day: null, proposed_win: null, ends_at: '', proposed_ends_at: null, confirmed_at: null, confirmed_by: null, expires_at: null, customer_confirmed: false, mileage_at_service: null,
       created_at: iso(addDays(o.day, -3), 11), updated_at: now, ...o,
     };
     bookings.push(b);
@@ -149,32 +230,35 @@ export function buildSeed(): DB {
     }));
     return b;
   };
-  const done = (b: Booking, finalPrice: number, mileage: number, nextKm: number | null, nextDays: number | null, title: string) => {
+  const done = (b: Booking, finalPrice: number, mileage: number, nextKm: number | null, nextDays: number | null) => {
+    const pkg = packages.find((p) => p.id === b.package_id)!;
     b.final_price_egp = finalPrice; b.mileage_at_service = mileage;
-    records.push({ id: `rec-${b.id}`, car_id: b.car_id, booking_id: b.id, center_id: b.center_id, title, service_date: b.day, mileage,
+    records.push({ id: `rec-${b.id}`, car_id: b.car_id, booking_id: b.id, center_id: b.center_id, title: pkg.name, title_ar: pkg.name_ar, service_date: b.day, mileage,
       price_egp: finalPrice, next_service_date: nextDays ? addDays(b.day, nextDays) : null, next_service_km: nextKm ? mileage + nextKm : null,
       verified: true, notes: null });
   };
   const fullTrail: Booking['status'][] = ['requested', 'confirmed', 'arrived', 'in_progress', 'completed'];
 
   const b1 = book({ id: 'b-1001', customer_id: 'u-ahmed', car_id: 'car-a3', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(-120), win: 'morning', status: 'completed' }, fullTrail);
-  done(b1, b1.quoted_price_egp, 58200, 10000, 365, '10,000 km scheduled service');
+  done(b1, b1.quoted_price_egp, 58200, 10000, 365);
   const b6 = book({ id: 'b-1006', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(-200), win: 'dropoff', status: 'completed' }, fullTrail);
-  done(b6, b6.quoted_price_egp, 98900, 10000, 365, '10,000 km scheduled service');
+  done(b6, b6.quoted_price_egp, 98900, 10000, 365);
   const b9 = book({ id: 'b-1009', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-diag', day: visit(-45), win: 'afternoon', status: 'completed' }, fullTrail);
-  done(b9, b9.quoted_price_egp, 109700, null, null, 'Computer diagnostics');
+  done(b9, b9.quoted_price_egp, 109700, null, null);
   const b7 = book({ id: 'b-1007', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-kraft', package_id: 'c-kraft-sched', day: visit(-60), win: 'morning', status: 'completed' }, fullTrail);
-  done(b7, b7.quoted_price_egp, 49800, 10000, 365, '10,000 km scheduled service');
+  done(b7, b7.quoted_price_egp, 49800, 10000, 365);
   book({ id: 'b-1008', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-oil', day: visit(-30), win: 'morning', status: 'no_show' }, ['requested', 'confirmed', 'no_show']);
 
   book({ id: 'b-1002', customer_id: 'u-ahmed', car_id: 'car-octavia', center_id: 'c-elite', package_id: 'c-elite-oil', day: visit(1), win: 'morning', status: 'confirmed' }, ['requested', 'confirmed']);
+  /** A request sent just now. */
+  const asked = (center: string, day: string, win: Win) => ({ created_at: now, expires_at: answerBy({ day, win }, centers.find((c) => c.id === center)!, [])!.toISOString() });
   book({ id: 'b-1003', customer_id: 'u-sara', car_id: 'car-tiguan', center_id: 'c-elite', package_id: 'c-elite-sched', day: visit(2), win: 'afternoon', status: 'requested',
-    customer_notes: 'Slight vibration when braking at high speed, please check.', expires_at: new Date(Date.now() + 95 * 60000).toISOString(), created_at: now }, ['requested']);
+    customer_notes: 'Slight vibration when braking at high speed, please check.', ...asked('c-elite', visit(2), 'afternoon') }, ['requested']);
   book({ id: 'b-1004', customer_id: 'u-omar', car_id: 'car-golf', center_id: 'c-elite', package_id: 'c-elite-brakes', day: visit(0), win: 'morning', status: 'in_progress', customer_confirmed: true }, ['requested', 'confirmed', 'arrived', 'in_progress']);
   book({ id: 'b-1005', customer_id: 'u-sara', car_id: 'car-3008', center_id: 'c-franco', package_id: 'c-franco-oil', day: visit(3), win: 'morning', status: 'requested',
-    expires_at: new Date(Date.now() + 70 * 60000).toISOString(), created_at: now }, ['requested']);
+    ...asked('c-franco', visit(3), 'morning') }, ['requested']);
 
-  records.push({ id: 'rec-manual-1', car_id: 'car-octavia', booking_id: null, center_id: null, title: 'Oil change at a local workshop',
+  records.push({ id: 'rec-manual-1', car_id: 'car-octavia', booking_id: null, center_id: null, title: 'Oil change at a local workshop', title_ar: 'تغيير زيت في ورشة قريبة',
     service_date: addDays(T, -345), mileage: 22100, price_egp: 1900, next_service_date: addDays(T, 20), next_service_km: 32100, verified: false,
     notes: 'Added by owner' });
 
@@ -197,5 +281,10 @@ export function buildSeed(): DB {
     { id: 'blk-1', center_id: 'c-elite', day: visit(1), win: 'morning', slots: 1, reason: 'Phone booking: Mr. Hossam, Passat' },
   ];
 
-  return { profiles, centers, packages, prices, windows, blocks, cars, bookings, events, extras, records, reviews };
+  const payments: DB['payments'] = [
+    { id: 'pay-1', center_id: 'c-franco', amount_egp: 800, paid_on: addDays(T, -19), covers_from: addDays(T, -19), covers_to: addDays(T, 10), method: 'instapay', reference: 'DEMO-1', note: null,
+      recorded_by: 'u-admin', created_at: iso(addDays(T, -19)), voided_at: null, voided_by: null, void_reason: null },
+  ];
+
+  return fillBilling(fillRules(fillNames({ seed_id: uid(), profiles, centers, packages, prices, windows, blocks, cars, bookings, events, extras, records, reviews, payments })));
 }

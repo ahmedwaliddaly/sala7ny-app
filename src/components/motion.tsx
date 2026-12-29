@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LazyMotion, MotionConfig, animate, domMax, m, useInView, type Transition } from 'motion/react';
+import type { ReactNode } from 'react';
+import { LazyMotion, MotionConfig, domMax, m, type Transition } from 'motion/react';
 import { useLocation } from 'react-router-dom';
 
 /** One motion language for the whole app: a firm spring with no visible overshoot. */
@@ -37,19 +37,10 @@ export function Rise({ children, className, style }: { children: ReactNode; clas
   return <m.div className={className} style={style} variants={itemV}>{children}</m.div>;
 }
 
-/** Number that counts up when it first appears. */
-export function CountUp({ value, format = (n) => Math.round(n).toLocaleString('en-US') }: { value: number; format?: (n: number) => string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const seen = useInView(ref, { once: true });
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (!seen) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { setShown(value); return; }
-    const c = animate(0, value, { duration: 0.9, ease: [0.16, 1, 0.3, 1], onUpdate: setShown });
-    return () => c.stop();
-  }, [seen, value]);
-  return <span ref={ref} className="num">{format(shown)}</span>;
+/** A number in a box. It is right from its first moment: counting up from 0 would show numbers that are not true, and it stayed 0 until somebody scrolled to it. */
+export function Figure({ value, format }: { value: number; format?: (n: number) => string }) {
+  // A formatted number can carry Arabic text, such as a currency, so it keeps the page's direction.
+  return format ? <span>{format(value)}</span> : <span className="num">{Math.round(value).toLocaleString('en-US')}</span>;
 }
 
 /** Animated tick for "done" moments. */

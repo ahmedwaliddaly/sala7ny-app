@@ -8,3 +8,5 @@ dist-demo
 test-results
 playwright-report
 screenshots
+.demo-data
+tsconfig.tsbuildinfo

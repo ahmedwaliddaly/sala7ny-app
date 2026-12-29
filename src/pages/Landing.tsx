@@ -3,7 +3,7 @@ import { DemoBar, LangToggle, useAuth } from '../components/shell';
 import { Icon, Logo, Ring, Stamp, type IconName } from '../components/ui';
 import { Rise, Stagger, m, spring } from '../components/motion';
 import { useI18n } from '../lib/i18n';
-import { egp } from '../lib/logic';
+import { egp, km } from '../lib/logic';
 import { appUrl } from '../lib/product';
 
 function PhoneDemo() {
@@ -22,7 +22,7 @@ function PhoneDemo() {
             <div className="car-top" style={{ padding: '16px 16px 12px' }}>
               <div className="stack" style={{ '--gap': '4px' } as React.CSSProperties}>
                 <span className="car-name" style={{ fontSize: '1.05rem' }}>{ar ? 'أودي A3 2019' : 'Audi A3 2019'}</span>
-                <span className="car-meta"><span className="pill">58,200 km</span></span>
+                <span className="car-meta"><span className="pill">{km(58200, lang)}</span></span>
               </div>
               <Ring used={0.86} state="soon" big="24" sub={ar ? 'يوم' : 'days'} size={74} />
             </div>
@@ -34,7 +34,7 @@ function PhoneDemo() {
           <div className="panel" style={{ padding: 14, borderRadius: 18 }}>
             <div className="spread">
               <div>
-                <div className="strong small">Elite VAG Service</div>
+                <div className="strong small">{ar ? 'مركز إيليت' : 'Elite VAG Service'}</div>
                 <div className="tiny muted">{ar ? 'بكرة، الصبح' : 'Tomorrow, morning'}</div>
               </div>
               <span className="status st-confirmed">{ar ? 'متأكد' : 'Confirmed'}</span>
@@ -44,10 +44,10 @@ function PhoneDemo() {
       </div>
       <m.div className="float fa" style={{ insetInlineEnd: -44, top: 46 }} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.7 }}>
         <span style={{ width: 34, height: 34, borderRadius: 10, background: 'var(--orange-soft)', color: 'var(--orange-ink)', display: 'grid', placeItems: 'center' }}><Icon name="receipt" size={18} /></span>
-        <span><span className="tiny muted" style={{ display: 'block' }}>{ar ? 'سعر عربيتك' : 'Your price'}</span><b className="num">{egp(5800, lang)}</b></span>
+        <span><span className="tiny muted" style={{ display: 'block' }}>{ar ? 'سعر عربيتك' : 'Your price'}</span><b>{egp(5800, lang)}</b></span>
       </m.div>
       <m.div className="float fb" style={{ insetInlineStart: -40, bottom: 34, padding: 8 }} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.9 }}>
-        <Stamp center="Kraft German" day="2026-10-02" small />
+        <Stamp center={ar ? 'كرافت لصيانة' : 'Kraft German'} day="2026-10-02" small />
       </m.div>
     </m.div>
   );
@@ -64,7 +64,7 @@ export default function Landing() {
       <DemoBar />
       <div className="band" style={{ paddingBottom: 40 }}>
         <header className="topbar" style={{ background: 'transparent', backdropFilter: 'none', position: 'relative' }}>
-          <div className="topbar-in">
+          <div className="topbar-in site-header">
             <Logo light />
             <span className="grow" />
             <LangToggle light />
@@ -100,7 +100,7 @@ export default function Landing() {
       </div>
 
       <main className="page" style={{ paddingTop: 56 }}>
-        <m.section className="feature-grid" aria-label="Why Sala7ny" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.15 }}
+        <m.section className="feature-grid" aria-label={t('home.why')} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.15 }}
           variants={{ hidden: {}, show: { transition: { staggerChildren: 0.08 } } }}>
           {features.map(({ k, icon }) => (
             <m.div key={k} className="feature" variants={{ hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } }}>

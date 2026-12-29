@@ -1,0 +1,17 @@
+<!-- Paste this whole file in Supabase: Authentication > Emails > Templates > "Confirm signup". Subject: أكّد إيميلك في صلّحني | Confirm your email for Sala7ny
+     "1 hour" and "ساعة" must match Authentication > Sign In / Providers > Email > "Email OTP expiration" (3600 seconds). -->
+<div style="margin:0 auto;max-width:480px;padding:24px;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#17143F;background:#ffffff">
+  <div dir="rtl" lang="ar" style="text-align:right">
+    <h1 style="margin:0 0 8px;font-size:22px">أكّد إيميلك في صلّحني</h1>
+    <p style="margin:0">دوس على الزرار علشان تخلّص إنشاء حسابك.</p>
+  </div>
+  <div dir="ltr" lang="en" style="margin-top:20px;text-align:left">
+    <h2 style="margin:0 0 8px;font-size:18px">Confirm your email for Sala7ny</h2>
+    <p style="margin:0">Press the button to finish creating your account.</p>
+  </div>
+  <p style="margin:24px 0;text-align:center">
+    <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email" style="display:inline-block;padding:14px 28px;border-radius:14px;background:#FF6B1A;color:#17143F;font-weight:bold;text-decoration:none"><span dir="rtl" lang="ar">تأكيد الإيميل</span> | <span dir="ltr" lang="en">Confirm my email</span></a>
+  </p>
+  <p dir="rtl" lang="ar" style="margin:0 0 8px;font-size:14px;text-align:right">الرابط شغال لمدة ساعة ومرة واحدة بس. لو مش انت اللي عملت الحساب، متدوسش على الزرار وتجاهل الإيميل ده.</p>
+  <p dir="ltr" lang="en" style="margin:0;font-size:14px;text-align:left">The link works for 1 hour and only once. If you didn’t create this account, don’t press the button and ignore this email.</p>
+</div>
